@@ -33,7 +33,8 @@ PocketTape è composto da:
 
 | GPIO | Uso |
 |---|---|
-| 0, 1 | joystick VRx, VRy (analogici) |
+| 0 | joystick VRy (analogico) |
+| 1 | joystick VRx (analogico) |
 | 2 | joystick SW (pressione) |
 | 3 | **IN** dell'interfaccia nastro (registrazione) |
 | 4, 5, 6, 7 | SPI: SCK, MISO, MOSI, CS della SD (SCK e MOSI anche al display) |
@@ -57,8 +58,8 @@ SD CS                 ──○ 7                     3V ○── 3V3: LCD, joy
 LED blu (sul modulo)  ──○ 8                      4 ○── SD SCK + LCD SCLK
 LCD RST (tasto BOOT)  ──○ 9      ESP32-C3        3 ○── IN nastro  (registrazione)
 OUT nastro (NPN)      ──○ 10    Super Mini       2 ○── joystick SW
-LCD SCE               ──○ 20                     1 ○── joystick VRy
-LCD D/C               ──○ 21                     0 ○── joystick VRx
+LCD SCE               ──○ 20                     1 ○── joystick VRx
+LCD D/C               ──○ 21                     0 ○── joystick VRy
                         └──────────────────────────┘
 ```
 
@@ -97,16 +98,20 @@ Condivide con la SD le linee **SCK (GPIO4)** e **MOSI (GPIO6)**.
   disattivata il firmware non compila e lo dice esplicitamente.
 - **RST su GPIO9**, condiviso con il tasto **BOOT**: il firmware lo pilota in **open-drain** (lo
   porta solo basso), così premere BOOT non crea cortocircuiti; al massimo resetta il display.
-- Rotazione di 180° (`LCD_ROTATE_180`) e contrasto si impostano in `config.h` e dalla pagina web.
+- Rotazione di 180° (`LCD_ROTATE_180`, 0 sul PCB: display montato dritto) e contrasto si impostano in
+  `config.h` e dalla pagina web.
 
 ## Joystick (comandi)
+
+Sul PCB gli assi sono collegati al contrario della prima breadboard: **VRx su GPIO1, VRy su GPIO0**
+(`PIN_JOY_X 1`, `PIN_JOY_Y 0` in `config.h`).
 
 ```
   Joystick        ESP32-C3     Funzione
   GND   ───────── G
   +5V   ───────── 3V           (NON 5V!)
-  VRx   ───────── GPIO0        sinistra / destra: schermata REC ⟷ CENTRO ⟷ PLAY
-  VRy   ───────── GPIO1        su / giù: lista dei file nella schermata PLAY
+  VRx   ───────── GPIO1        sinistra / destra: schermata REC ⟷ CENTRO ⟷ PLAY
+  VRy   ───────── GPIO0        su / giù: lista dei file nella schermata PLAY
   SW    ───────── GPIO2        pressione: avvia / ferma REC o PLAY
 ```
 

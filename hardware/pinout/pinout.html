@@ -1,0 +1,74 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><title>PocketTape pinout</title>
+<style>
+@page{size:A4 landscape;margin:8mm}
+body{font-family:Arial,Helvetica,sans-serif;margin:0;color:#222;background:#fff}
+h1{font-size:20px;margin:0 0 2px}
+.sub{font-size:11px;color:#555;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
+.card{border:1px solid #bbb;border-radius:6px;padding:8px 10px}
+h2{font-size:14px;margin:0 0 6px}
+table{border-collapse:collapse;font-size:11.5px;width:100%}
+td,th{border-bottom:1px solid #e3e3e3;padding:3px 5px;text-align:left;white-space:nowrap}
+th{background:#f3f3f3}
+.g{font-weight:bold}
+.note{font-size:10.5px;color:#a33;margin-top:5px}
+.right{display:flex;flex-direction:column;gap:10px}
+</style></head><body>
+<h1>PocketTape – collegamenti ESP32-C3 Super Mini (PCB)</h1>
+<div class="sub">Display Nokia 5110, joystick PS2 (KY-023), lettore microSD SPI. Super Mini visto dal lato componenti, USB in alto. Pin dallo sketch in uso (<b>config.h</b>).</div>
+<div class="grid">
+<div class="card">
+<h2>ESP32-C3 Super Mini</h2>
+<svg viewBox="0 0 560 420" width="100%" font-family="Arial" font-size="12">
+<rect x="200" y="40" width="160" height="340" rx="10" fill="#1f3b73"/>
+<rect x="245" y="20" width="70" height="36" rx="6" fill="#bbb" stroke="#666"/>
+<text x="280" y="43" text-anchor="middle" font-size="11" font-weight="bold">USB</text>
+<text x="280" y="215" text-anchor="middle" fill="#fff" font-size="13" font-weight="bold">ESP32-C3</text>
+<text x="280" y="232" text-anchor="middle" fill="#fff" font-size="11">Super Mini</text>
+<text x="280" y="370" text-anchor="middle" fill="#9fb3d9" font-size="9">antenna</text>
+</svg>
+</div>
+<div class="right">
+<div class="card"><h2>Lettore microSD (SPI)</h2>
+<table><tr><th>Modulo SD</th><th>ESP32-C3</th><th>Note</th></tr>
+<tr><td>GND</td><td class="g">G</td><td></td></tr>
+<tr><td>+5</td><td class="g">5V</td><td>regolatore del modulo (oppure +3.3 → 3V3, +5 libero)</td></tr>
+<tr><td>CS</td><td class="g">GPIO7</td><td></td></tr>
+<tr><td>MOSI</td><td class="g">GPIO6</td><td>in comune con DN del display</td></tr>
+<tr><td>SCK</td><td class="g">GPIO4</td><td>in comune con SCLK del display</td></tr>
+<tr><td>MISO</td><td class="g">GPIO5</td><td></td></tr></table></div>
+<div class="card"><h2>Display Nokia 5110 (PCD8544)</h2>
+<table><tr><th>Pin</th><th>Display</th><th>ESP32-C3</th><th>Note</th></tr>
+<tr><td>1</td><td>VCC</td><td class="g">3V3</td><td></td></tr>
+<tr><td>2</td><td>GND</td><td class="g">G</td><td></td></tr>
+<tr><td>3</td><td>SCE</td><td class="g">GPIO20</td><td>serve USB CDC On Boot: Enabled</td></tr>
+<tr><td>4</td><td>RST</td><td class="g">GPIO9</td><td>condiviso con il tasto BOOT (open-drain)</td></tr>
+<tr><td>5</td><td>D/C</td><td class="g">GPIO21</td><td>serve USB CDC On Boot: Enabled</td></tr>
+<tr><td>6</td><td>DN</td><td class="g">GPIO6</td><td>MOSI, insieme alla SD</td></tr>
+<tr><td>7</td><td>SCLK</td><td class="g">GPIO4</td><td>SCK, insieme alla SD</td></tr>
+<tr><td>8</td><td>LED</td><td class="g">330 Ω → 3V3</td><td>retroilluminazione</td></tr></table>
+<div class="note">Numeri dei pin del modulo blu (sui moduli rossi l'ordine cambia). Display montato dritto: LCD_ROTATE_180 0.</div></div>
+<div class="card"><h2>Joystick PS2 (KY-023)</h2>
+<table><tr><th>Joystick</th><th>ESP32-C3</th><th>Funzione</th></tr>
+<tr><td>GND</td><td class="g">G</td><td></td></tr>
+<tr><td>+5V</td><td class="g">3V3</td><td><b>NON 5V</b></td></tr>
+<tr><td>VRx</td><td class="g">GPIO1</td><td>sinistra/destra: REC ⟷ CENTRO ⟷ PLAY</td></tr>
+<tr><td>VRy</td><td class="g">GPIO0</td><td>su/giù nella lista dei file</td></tr>
+<tr><td>SW</td><td class="g">GPIO2</td><td>pressione: avvia / ferma</td></tr></table>
+<div class="note">Sul PCB: VRx su GPIO1 e VRy su GPIO0. Non toccare il joystick all'accensione.</div></div>
+</div></div>
+<script>
+const P=[
+['L','5','SD MISO','#2a7ab8'],['L','6','SD MOSI + LCD DN','#2a7ab8'],['L','7','SD CS','#2a7ab8'],['L','8','LED blu (sul modulo)','#888'],
+['L','9','LCD RST (tasto BOOT)','#7b3fa0'],['L','10','OUT nastro (base NPN)','#c0392b'],['L','20','LCD SCE','#7b3fa0'],['L','21','LCD D/C','#7b3fa0'],
+['R','5V','+5 lettore SD','#d35400'],['R','G','GND comune','#000'],['R','3V3','LCD, joystick, pull-up IN','#d35400'],['R','4','SD SCK + LCD SCLK','#2a7ab8'],
+['R','3','IN nastro (diodo)','#c0392b'],['R','2','joystick SW','#1e8449'],['R','1','joystick VRx','#1e8449'],['R','0','joystick VRy','#1e8449']];
+const ns='http://www.w3.org/2000/svg';const svg=document.querySelector('svg');
+function el(t,a,txt){const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e}
+let li=0,ri=0;
+for(const [s,pin,fn,c] of P){const i=s==='L'?li++:ri++;const y=75+i*40;const px=s==='L'?212:348;
+ el('circle',{cx:px,cy:y,r:8,fill:'#e6c35c',stroke:'#7a5c00'});
+ el('text',{x:s==='L'?226:334,y:y+4,fill:'#fff','text-anchor':s==='L'?'start':'end','font-size':11,'font-weight':'bold'},pin);
+ el('line',{x1:s==='L'?204:356,y1:y,x2:s==='L'?175:385,y2:y,stroke:c,'stroke-width':3});
+ el('text',{x:s==='L'?170:390,y:y+4,'text-anchor':s==='L'?'end':'start','font-size':12,fill:c,'font-weight':'bold'},fn);}
+</script></body></html>

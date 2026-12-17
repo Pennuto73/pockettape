@@ -110,7 +110,7 @@ def note(x, y, text, size=60):
 # --- ESP32
 comp("ESP32-C3_SuperMini", "U1", "ESP32-C3 Super Mini", 3000, 2600, {
     1: "SD_MISO", 2: "MOSI", 3: "SD_CS", 4: None, 5: "LCD_RST", 6: "TAPE_OUT_DRV", 7: "LCD_SCE", 8: "LCD_DC",
-    16: "+5V", 15: "GND", 14: "+3V3", 13: "SCK", 12: "TAPE_IN", 11: "JOY_SW", 10: "JOY_Y", 9: "JOY_X"})
+    16: "+5V", 15: "GND", 14: "+3V3", 13: "SCK", 12: "TAPE_IN", 11: "JOY_SW", 10: "JOY_X", 9: "JOY_Y"})
 note(2200, 1750, "ESP32-C3 Super Mini - alimentato dall'USB, MAI dal pocket")
 note(2200, 3400, "IO8 = LED blu sul modulo (nessun collegamento esterno)", 50)
 # --- SD

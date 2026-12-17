@@ -42,9 +42,12 @@ firmware/SharpTape/   sketch Arduino per ESP32-C3
   font5x7.h           caratteri del display
   partitions.csv      suddivisione della flash (2,4 MB per i caricamenti via web)
 hardware/COLLEGAMENTI.md   schema, pinout, componenti
-hardware/kicad/            schema elettrico (EasyEDA Standard / KiCad) e PDF
+hardware/pinout/           pinout ESP32-C3, SD, display, joystick (PDF, PNG, testo)
+hardware/schema-nastro/    schema illustrato della scheda nastro (PDF, PNG, SVG)
+hardware/kicad/            schema elettrico KiCad e PDF
+hardware/easyeda/          schema nel formato nativo di EasyEDA Standard
 tools/analizza_wav.py      diagnosi di un WAV registrato (sul PC)
-tools/genera_schema.py     rigenera lo schema KiCad
+tools/genera_schema*.py    rigenerano gli schemi (KiCad, EasyEDA, scheda nastro)
 test/test_wav.cpp          test della parte WAV (sul PC)
 ```
 

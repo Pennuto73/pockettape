@@ -80,11 +80,11 @@ JOY_SW
 Wire Wire Line
 	3650 2850 3950 2850
 Text Label 3950 2850 0    50   ~ 0
-JOY_Y
+JOY_X
 Wire Wire Line
 	3650 2950 3950 2950
 Text Label 3950 2950 0    50   ~ 0
-JOY_X
+JOY_Y
 Text Notes 2200 1750 0    60   ~ 0
 ESP32-C3 Super Mini - alimentato dall'USB, MAI dal pocket
 Text Notes 2200 3400 0    50   ~ 0
