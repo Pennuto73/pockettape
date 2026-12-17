@@ -1,0 +1,5 @@
+build/
+*.bin
+*.elf
+test/test_wav
+firmware/SharpTape/wifi_rete.h
