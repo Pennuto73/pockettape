@@ -40,8 +40,8 @@
 // Joystick analogico stile PS2: alimentarlo a 3V (NON 5V). Non toccarlo all'accensione:
 // all'avvio il firmware ne misura la posizione di riposo.
 #define JOY_ENABLED     1
-#define PIN_JOY_X       0    // VRx: sinistra/destra = schermate REC / CENTRO / PLAY
-#define PIN_JOY_Y       1    // VRy: su / giu' nella lista
+#define PIN_JOY_X       1    // VRx: sinistra/destra = schermate REC / CENTRO / PLAY
+#define PIN_JOY_Y       0    // VRy: su / giu' nella lista
 #define PIN_JOY_SW      2    // pressione = OK / PLAY / STOP
 #define JOY_INVERT_X    1    // 1 se destra e sinistra risultano scambiate
 #define JOY_INVERT_Y    0    // 1 se su e giu' risultano scambiati
@@ -53,7 +53,7 @@
 #define PIN_LCD_RST     9        // reset a ogni avvio; pin condiviso con il tasto BOOT (open-drain)
 #define LCD_SPI_HZ      4000000
 #define DEFAULT_LCD_CONTRAST 55  // 0..127, regolabile dalla pagina web
-#define LCD_ROTATE_180  1        // 1 = display montato capovolto (immagine ruotata di 180 gradi)
+#define LCD_ROTATE_180  0        // 1 = display montato capovolto (immagine ruotata di 180 gradi)
 
 // ---------------------------------------------------------------------------
 // Wi-Fi
