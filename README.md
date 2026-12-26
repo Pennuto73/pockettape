@@ -49,6 +49,8 @@ hardware/easyeda/          schema nel formato nativo di EasyEDA Standard
 tools/analizza_wav.py      diagnosi di un WAV registrato (sul PC)
 tools/genera_schema*.py    rigenerano gli schemi (KiCad, EasyEDA, scheda nastro)
 test/test_wav.cpp          test della parte WAV (sul PC)
+docs/ESP32C3_LEZIONI.md    cosa abbiamo imparato su SD, WiFi e display (da RunCPM-ESP32C3)
+                           e cosa applicare qui (capitolo 10)
 ```
 
 ## Compilazione e caricamento
