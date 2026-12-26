@@ -1,4 +1,4 @@
-<!doctype html><html lang="it"><head><meta charset="utf-8"><title>PocketTape pinout</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PocketTape pinout</title>
 <style>
 @page{size:A4 landscape;margin:8mm}
 body{font-family:Arial,Helvetica,sans-serif;margin:0;color:#222;background:#fff}
@@ -14,8 +14,8 @@ th{background:#f3f3f3}
 .note{font-size:10.5px;color:#a33;margin-top:5px}
 .right{display:flex;flex-direction:column;gap:10px}
 </style></head><body>
-<h1>PocketTape – collegamenti ESP32-C3 Super Mini (PCB)</h1>
-<div class="sub">Display Nokia 5110, joystick PS2 (KY-023), lettore microSD SPI. Super Mini visto dal lato componenti, USB in alto. Pin dallo sketch in uso (<b>config.h</b>).</div>
+<h1>PocketTape – ESP32-C3 Super Mini wiring (PCB)</h1>
+<div class="sub">Nokia 5110 display, PS2 joystick (KY-023), SPI microSD reader. Super Mini seen from the component side, USB at the top. Pins from the firmware (<b>config.h</b>).</div>
 <div class="grid">
 <div class="card">
 <h2>ESP32-C3 Super Mini</h2>
@@ -29,40 +29,40 @@ th{background:#f3f3f3}
 </svg>
 </div>
 <div class="right">
-<div class="card"><h2>Lettore microSD (SPI)</h2>
-<table><tr><th>Modulo SD</th><th>ESP32-C3</th><th>Note</th></tr>
+<div class="card"><h2>microSD reader (SPI)</h2>
+<table><tr><th>SD module</th><th>ESP32-C3</th><th>Notes</th></tr>
 <tr><td>GND</td><td class="g">G</td><td></td></tr>
-<tr><td>+5</td><td class="g">5V</td><td>regolatore del modulo (oppure +3.3 → 3V3, +5 libero)</td></tr>
+<tr><td>+5</td><td class="g">5V</td><td>module regulator (or +3.3 → 3V3, +5 unconnected)</td></tr>
 <tr><td>CS</td><td class="g">GPIO7</td><td></td></tr>
-<tr><td>MOSI</td><td class="g">GPIO6</td><td>in comune con DN del display</td></tr>
-<tr><td>SCK</td><td class="g">GPIO4</td><td>in comune con SCLK del display</td></tr>
+<tr><td>MOSI</td><td class="g">GPIO6</td><td>shared with display DN</td></tr>
+<tr><td>SCK</td><td class="g">GPIO4</td><td>shared with display SCLK</td></tr>
 <tr><td>MISO</td><td class="g">GPIO5</td><td></td></tr></table></div>
-<div class="card"><h2>Display Nokia 5110 (PCD8544)</h2>
-<table><tr><th>Pin</th><th>Display</th><th>ESP32-C3</th><th>Note</th></tr>
+<div class="card"><h2>Nokia 5110 display (PCD8544)</h2>
+<table><tr><th>Pin</th><th>Display</th><th>ESP32-C3</th><th>Notes</th></tr>
 <tr><td>1</td><td>VCC</td><td class="g">3V3</td><td></td></tr>
 <tr><td>2</td><td>GND</td><td class="g">G</td><td></td></tr>
-<tr><td>3</td><td>SCE</td><td class="g">GPIO20</td><td>serve USB CDC On Boot: Enabled</td></tr>
-<tr><td>4</td><td>RST</td><td class="g">GPIO9</td><td>condiviso con il tasto BOOT (open-drain)</td></tr>
-<tr><td>5</td><td>D/C</td><td class="g">GPIO21</td><td>serve USB CDC On Boot: Enabled</td></tr>
-<tr><td>6</td><td>DN</td><td class="g">GPIO6</td><td>MOSI, insieme alla SD</td></tr>
-<tr><td>7</td><td>SCLK</td><td class="g">GPIO4</td><td>SCK, insieme alla SD</td></tr>
-<tr><td>8</td><td>LED</td><td class="g">330 Ω → 3V3</td><td>retroilluminazione</td></tr></table>
-<div class="note">Numeri dei pin del modulo blu (sui moduli rossi l'ordine cambia). Display montato dritto: LCD_ROTATE_180 0.</div></div>
+<tr><td>3</td><td>SCE</td><td class="g">GPIO20</td><td>needs USB CDC On Boot: Enabled</td></tr>
+<tr><td>4</td><td>RST</td><td class="g">GPIO9</td><td>shared with the BOOT button (open-drain)</td></tr>
+<tr><td>5</td><td>D/C</td><td class="g">GPIO21</td><td>needs USB CDC On Boot: Enabled</td></tr>
+<tr><td>6</td><td>DN</td><td class="g">GPIO6</td><td>MOSI, shared with the SD</td></tr>
+<tr><td>7</td><td>SCLK</td><td class="g">GPIO4</td><td>SCK, shared with the SD</td></tr>
+<tr><td>8</td><td>LED</td><td class="g">330 Ω → 3V3</td><td>backlight</td></tr></table>
+<div class="note">Pin numbers of the blue module (the red modules use a different order). Display mounted upright: LCD_ROTATE_180 0.</div></div>
 <div class="card"><h2>Joystick PS2 (KY-023)</h2>
-<table><tr><th>Joystick</th><th>ESP32-C3</th><th>Funzione</th></tr>
+<table><tr><th>Joystick</th><th>ESP32-C3</th><th>Function</th></tr>
 <tr><td>GND</td><td class="g">G</td><td></td></tr>
-<tr><td>+5V</td><td class="g">3V3</td><td><b>NON 5V</b></td></tr>
-<tr><td>VRx</td><td class="g">GPIO1</td><td>sinistra/destra: REC ⟷ CENTRO ⟷ PLAY</td></tr>
-<tr><td>VRy</td><td class="g">GPIO0</td><td>su/giù nella lista dei file</td></tr>
-<tr><td>SW</td><td class="g">GPIO2</td><td>pressione: avvia / ferma</td></tr></table>
-<div class="note">Sul PCB: VRx su GPIO1 e VRy su GPIO0. Non toccare il joystick all'accensione.</div></div>
+<tr><td>+5V</td><td class="g">3V3</td><td><b>NOT 5V</b></td></tr>
+<tr><td>VRx</td><td class="g">GPIO1</td><td>left/right: REC ⟷ HOME ⟷ PLAY</td></tr>
+<tr><td>VRy</td><td class="g">GPIO0</td><td>up/down in the file list</td></tr>
+<tr><td>SW</td><td class="g">GPIO2</td><td>press: start / stop</td></tr></table>
+<div class="note">On the PCB: VRx on GPIO1 and VRy on GPIO0. Do not touch the joystick at power-on.</div></div>
 </div></div>
 <script>
 const P=[
-['L','5','SD MISO','#2a7ab8'],['L','6','SD MOSI + LCD DN','#2a7ab8'],['L','7','SD CS','#2a7ab8'],['L','8','LED blu (sul modulo)','#888'],
-['L','9','LCD RST (tasto BOOT)','#7b3fa0'],['L','10','OUT nastro (base NPN)','#c0392b'],['L','20','LCD SCE','#7b3fa0'],['L','21','LCD D/C','#7b3fa0'],
-['R','5V','+5 lettore SD','#d35400'],['R','G','GND comune','#000'],['R','3V3','LCD, joystick, pull-up IN','#d35400'],['R','4','SD SCK + LCD SCLK','#2a7ab8'],
-['R','3','IN nastro (diodo)','#c0392b'],['R','2','joystick SW','#1e8449'],['R','1','joystick VRx','#1e8449'],['R','0','joystick VRy','#1e8449']];
+['L','5','SD MISO','#2a7ab8'],['L','6','SD MOSI + LCD DN','#2a7ab8'],['L','7','SD CS','#2a7ab8'],['L','8','blue LED (on module)','#888'],
+['L','9','LCD RST (BOOT button)','#7b3fa0'],['L','10','tape OUT (NPN base)','#c0392b'],['L','20','LCD SCE','#7b3fa0'],['L','21','LCD D/C','#7b3fa0'],
+['R','5V','+5 SD reader','#d35400'],['R','G','common GND','#000'],['R','3V3','LCD, joystick, IN pull-up','#d35400'],['R','4','SD SCK + LCD SCLK','#2a7ab8'],
+['R','3','tape IN (diode)','#c0392b'],['R','2','joystick SW','#1e8449'],['R','1','joystick VRx','#1e8449'],['R','0','joystick VRy','#1e8449']];
 const ns='http://www.w3.org/2000/svg';const svg=document.querySelector('svg');
 function el(t,a,txt){const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e}
 let li=0,ri=0;

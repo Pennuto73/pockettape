@@ -1,175 +1,226 @@
 # PocketTape
 
-Registratore a cassette **digitale** per pocket computer, basato su **ESP32-C3**:
-- **Sharp** con connettore a 11 pin (PC-1261, PC-E500 e famiglia);
-- **TI-74 BASICALC**, tramite il connettore DOCK-BUS.
+A **digital cassette recorder** for pocket computers, based on the **ESP32-C3 Super Mini**:
+- **Sharp** pockets with the 11-pin connector (PC-1260/1261, PC-E500 and family);
+- **TI-74 BASICALC**, through its DOCK-BUS connector.
 
-Una sola scheda di interfaccia e due cavi, uno per tipo di pocket (vedi `hardware/COLLEGAMENTI.md`).
+It runs on a generic **ESP32-C3 Super Mini board** with display, joystick, SD reader and a small
+prototyping area (EasyEDA project on OSHWLab: https://oshwlab.com/paolo.iocco/project_hsazzzwu). The tape
+interface (input clamp and output transistor) is built on the prototyping area, and two cables
+connect it to the pockets, one per pocket type (see [`hardware/WIRING.md`](hardware/WIRING.md)).
 
-- **REC**: dai il comando di salvataggio sul pocket (`CSAVE`, `SAVE "CAS:..."`, `SAVE "1...."`) e il
-  segnale viene salvato come file WAV su microSD.
-- **PLAY**: scegli un WAV, dai il comando di caricamento sul pocket e il file viene "suonato" sul pocket.
-- **Pagina web** (dal telefono o dal PC): carica, scarica, rinomina e cancella i file sulla SD,
-  e comanda REC, PLAY e STOP.
+- **REC**: give the save command on the pocket (`CSAVE`, `SAVE "CAS:..."`, `SAVE "1...."`) and the
+  signal is stored as a WAV file on a microSD card.
+- **PLAY**: pick a WAV, give the load command on the pocket and the file is "played" into it.
+- **Web page** (from a phone or a PC): upload, download, rename and delete the files on the SD card,
+  and control REC, PLAY and STOP.
+- **Nokia 5110 display and joystick** for using it without a phone.
 
-I file sono WAV standard, quindi compatibili con gli archivi di programmi Sharp in rete, con gli
-emulatori e con **PocketTools** (`bin2wav` / `wav2bin`) per convertire da e verso BASIC sul PC.
+The files are standard WAVs, so they work with the Sharp program archives on the net, with
+emulators and with **PocketTools** (`bin2wav` / `wav2bin`) to convert to and from BASIC on a PC.
 
-## Come funziona
+Tested on real hardware (PCB) with the PC-1261, the PC-E500 and the TI-74: recording, playback,
+upload and download.
 
-```
- Pocket ── MT OUT ──► [partitore / 4050] ──► GPIO ──► campionamento a 44,1 kHz ──► WAV su SD
- Pocket ◄── XIN ───── [resistenza / 74HCT125] ◄── GPIO ◄── riproduzione al rate del WAV ◄── WAV su SD
-```
-
-Sul connettore a 11 pin i segnali del registratore sono già **digitali**: niente audio, niente
-volume da regolare. Un timer hardware dell'ESP32 legge o scrive il pin a frequenza fissa e un buffer
-circolare da 64 KB separa la temporizzazione dalle scritture su SD.
-
-Il dispositivo **non decodifica** il formato Sharp: registra e riproduce la forma d'onda così com'è.
-Per questo funziona con qualsiasi modello e formato (PC-1261, PC-E500, ecc.) senza modifiche.
-
-## Struttura
+## How it works
 
 ```
-firmware/SharpTape/   sketch Arduino per ESP32-C3
-  config.h            pin, Wi-Fi, parametri  <-- da personalizzare
-  app.cpp             logica principale, server web, SD
-  tape.cpp/.h         timer e buffer per campionamento/riproduzione
-  wav.h               lettura/scrittura WAV (testabile sul PC)
-  webpage.h           pagina web
-  lcd.cpp/.h          driver del display Nokia 5110 (PCD8544)
-  font5x7.h           caratteri del display
-  partitions.csv      suddivisione della flash
-  build_opt.h         CRC della SD: -DUSE_SD_CRC=0 spento, =2 acceso (solo se la scheda lo accetta)
-hardware/COLLEGAMENTI.md   schema, pinout, componenti
-hardware/pinout/           pinout ESP32-C3, SD, display, joystick (PDF, PNG, testo)
-hardware/schema-nastro/    schema illustrato della scheda nastro (PDF, PNG, SVG)
-hardware/kicad/            schema elettrico KiCad e PDF
-hardware/easyeda/          schema nel formato nativo di EasyEDA Standard
-tools/analizza_wav.py      diagnosi di un WAV registrato (sul PC)
-tools/genera_schema*.py    rigenerano gli schemi (KiCad, EasyEDA, scheda nastro)
-test/test_wav.cpp          test della parte WAV (sul PC)
-docs/ESP32C3_LEZIONI.md    cosa abbiamo imparato su SD, WiFi e display (da RunCPM-ESP32C3)
-                           e cosa applicare qui (capitolo 10)
+ Pocket ── data out ──► [tape board: diode + pull-up] ──► GPIO3 ──► sampled at 44.1 kHz ──► WAV on SD
+ Pocket ◄── data in ─── [tape board: NPN transistor]  ◄── GPIO10 ◄── played at the WAV rate ◄── WAV on SD
 ```
 
-## Compilazione e caricamento
+On these connectors the tape signals are already **digital**: no audio, no volume to adjust.
+A hardware timer reads or writes the pin at a fixed rate, and a 64 KB ring buffer decouples the
+timing from the SD card writes.
 
-1. Arduino IDE 2.x → *Gestore schede* → installa **esp32 di Espressif** (versione 3.x).
-   *Gestore librerie* → installa **SdFat** di Bill Greiman (2.3.0; va bene anche "SdFat - Adafruit Fork").
-2. Scheda: **ESP32C3 Dev Module**. Per vedere i messaggi sulla seriale del Super Mini imposta
-   *USB CDC On Boot: Enabled*.
-3. Apri `firmware/SharpTape/SharpTape.ino`, controlla `config.h` e carica.
-   Il file `partitions.csv` nella cartella dello sketch viene usato automaticamente: non va
-   spostato né rinominato. Il CRC della SD si sceglie in `build_opt.h`:
-   `-DUSE_SD_CRC=0` spento, `-DUSE_SD_CRC=2` acceso (il log dice "CRC attivo"). Alcune schede lo
-   rifiutano (errore 0x13, CMD59: la SDSC da 2 GB in uso è tra queste). Il file va lasciato
-   nella cartella anche spento: l'IDE ne tiene una copia nella cartella di compilazione e non la
-   cancella se il file sparisce.
+The device **does not decode** the tape format: it records and plays back the waveform as it is.
+That is why it works with any model and format (PC-1261, PC-E500, TI-74, ...) without changes.
 
-Con arduino-cli:
+## Repository layout
+
+```
+firmware/SharpTape/        Arduino sketch for the ESP32-C3
+  config.h                 pins, Wi-Fi, parameters  <-- customize
+  wifi_rete.example.h      template for your home network (copy to wifi_rete.h)
+  app.cpp                  main logic, web server, SD card
+  tape.cpp/.h              timer and ring buffer for sampling and playback
+  wav.h                    WAV reading/writing (also tested on a PC)
+  webpage.h                web page
+  lcd.cpp/.h               Nokia 5110 (PCD8544) display driver
+  font5x7.h                display font
+  partitions.csv           flash partition table
+  build_opt.h              SD CRC option: -DUSE_SD_CRC=0 off, =2 on (only if the card accepts it)
+hardware/WIRING.md         wiring, pinouts, parts list, cables
+hardware/easyeda/          complete PocketTape wiring in native EasyEDA Standard format
+hardware/kicad/            the same schematic for KiCad, and as a PDF
+hardware/tape-interface/   illustrated schematic of the tape interface board (PDF, PNG, SVG)
+hardware/pinout/           ESP32-C3, SD, display and joystick pinout (PDF, PNG, text)
+tools/analyze_wav.py       analysis of a recorded WAV (on a PC)
+tools/gen_*.py             regenerate the schematics (EasyEDA, KiCad, tape board)
+test/test_wav.cpp          test of the WAV code (on a PC)
+docs/ESP32C3_LESSONS.md    what we learned about SD, Wi-Fi and display on this board,
+                           and how it was applied here (chapter 10)
+```
+
+The firmware source code (comments, serial log, web page and display texts) is in Italian.
+
+## Schematics
+
+- **Base board (PCB)**: the generic ESP32-C3 Super Mini board with display, joystick, SD reader and
+  a prototyping area, designed in EasyEDA: https://oshwlab.com/paolo.iocco/project_hsazzzwu.
+  The tape interface is not on that PCB: it is built on its prototyping area.
+- **Complete PocketTape wiring**, tape interface and cables included, in EasyEDA format:
+  [`hardware/easyeda/pockettape-easyeda.json`](hardware/easyeda/) (EasyEDA Standard,
+  *File → Open → EasyEDA...*). The same circuit is available for KiCad and as a PDF in
+  [`hardware/kicad/`](hardware/kicad/).
+- **Tape interface** alone, as an illustrated diagram:
+  [`hardware/tape-interface/`](hardware/tape-interface/tape-interface.png).
+
+The PocketTape schematics are generated by the scripts in `tools/` from the same data, and their nets
+were checked against the pins in `config.h`.
+
+## Building and flashing
+
+1. Arduino IDE 2.x → *Boards Manager* → install **esp32 by Espressif** (version 3.x; tested with
+   3.3.12). *Library Manager* → install **SdFat** by Bill Greiman (2.3.0; "SdFat - Adafruit Fork"
+   also works).
+2. Board: **Nologo ESP32C3 Super Mini** (or *ESP32C3 Dev Module*), with
+   *USB CDC On Boot: Enabled*: GPIO20 and GPIO21 drive the display, and the serial log goes to the
+   native USB port.
+3. Copy `wifi_rete.example.h` to `wifi_rete.h` and enter your network (see *Usage*). `wifi_rete.h`
+   is not part of the repository (it is in `.gitignore`), so your password stays on your PC.
+4. Open `firmware/SharpTape/SharpTape.ino`, check `config.h` and upload.
+
+Notes:
+- `partitions.csv` in the sketch folder is used automatically: do not move or rename it.
+- **SD card CRC** is chosen in `build_opt.h`: `-DUSE_SD_CRC=0` off, `-DUSE_SD_CRC=2` on (the boot log
+  then says "CRC attivo"). Some cards refuse it (error 0x13, CMD59: the old 2 GB SD card in use is
+  one of them). The file has no comments: it only contains the option.
+- **After changing `build_opt.h`, force a full rebuild** (for example change *Core Debug Level* in
+  the *Tools* menu, compile, and change it back): the IDE does not rebuild the SdFat library on its
+  own, and keeps using the copy compiled with the old option. If that happens, the boot log says so.
+
+With arduino-cli:
 
 ```bash
 arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/SharpTape
 ```
 
-## Uso
+## Usage
 
-1. Formatta la microSD in FAT32 e inseriscila.
-2. Accendi: l'ESP32 crea la rete Wi-Fi **PocketTape** (password `sharp1261`).
-   Collegati e apri **http://192.168.4.1** (o http://pockettape.local).
-   Per usare la rete di casa, imposta `WIFI_STA_SSID` e `WIFI_STA_PASS` in `config.h`:
-   l'indirizzo assegnato dal router compare sul monitor seriale (115200 baud), oppure apri
-   http://pockettape.local. Per un indirizzo sempre uguale imposta `WIFI_STATIC_IP`
-   (es. `"192.168.2.50"`) e controlla `WIFI_GATEWAY`/`WIFI_DNS` (di solito l'indirizzo del router).
-   Se la rete di casa non risponde entro 15 s, l'ESP32 torna a creare la rete PocketTape.
-3. **Salvare un programma dal pocket**: premi **REC** (pagina web o joystick), poi sul pocket dai il
-   comando di salvataggio (tabella sotto).
+1. Format the microSD card as **FAT16 or FAT32** (exFAT is not supported) and insert it.
+2. Power up from USB.
+   - With `WIFI_STA_SSID` set in `wifi_rete.h`, the ESP32 joins your home network. The address
+     assigned by the router appears on the display and on the serial monitor (115200 baud); you can
+     also open http://pockettape.local. For a fixed address set `WIFI_STATIC_IP` (e.g.
+     `"192.168.2.50"`) and check `WIFI_GATEWAY` / `WIFI_DNS` (usually the router address).
+   - If the home network does not answer within 30 s (3 attempts of 10 s), or no network is set,
+     the ESP32 creates its own network **PocketTape** (password `sharp1261`): connect to it and open
+     **http://192.168.4.1**. From there it retries the home network every 2 minutes.
+3. **Saving a program from the pocket**: press **REC** (web page or joystick), then give the save
+   command on the pocket (table below).
 
-   La registrazione parte al primo fronte del segnale e si ferma da sola quando, dopo almeno 100
-   fronti (`REC_MIN_EDGES`), la linea torna al livello di riposo e resta ferma per 5 s
+   Recording starts at the first edge of the signal and stops by itself when, after at least 100
+   edges (`REC_MIN_EDGES`), the line goes back to its idle level and stays there for 5 s
    (`REC_SILENCE_STOP_S`).
-   - Il PC-E500 manda un impulso isolato e i dati arrivano dopo una pausa di alcuni secondi: grazie
-     alla soglia dei 100 fronti la registrazione non si chiude durante la pausa.
-   - Il TI-74 tiene la linea bassa per circa 10 s prima e dopo i dati: in quel tempo la
-     registrazione continua (al massimo `REC_HOLD_STOP_S`, 60 s, di linea ferma).
+   - The PC-E500 sends an isolated pulse, and the data follow after a pause of a few seconds: thanks
+     to the 100-edge threshold the recording does not stop during the pause.
+   - The TI-74 holds the line low for about 10 s before and after the data: during that time the
+     recording goes on (up to `REC_HOLD_STOP_S`, 60 s, of steady line).
 
-   Il file si chiama `REC_0001.WAV`, `REC_0002.WAV`, ...
-4. **Caricare o verificare un programma**: dai sul pocket il comando di caricamento o di verifica,
-   poi premi ▶ accanto al file nella pagina web (oppure PLAY con il joystick).
+   The files are named `REC_0001.WAV`, `REC_0002.WAV`, ...
+4. **Loading or verifying a program**: give the load or verify command on the pocket, then press ▶
+   next to the file on the web page (or PLAY with the joystick).
 
-| Pocket | Salvataggio | Caricamento | Verifica |
+| Pocket | Save | Load | Verify |
 |---|---|---|---|
-| PC-1260/1261 | `CSAVE "NOME"` o `CSAVE` | `CLOAD "NOME"` o `CLOAD` | `CLOAD? "NOME"` o `CLOAD?` |
-| PC-E500 | `SAVE "CAS:NOME"` | `LOAD "CAS:NOME"` | da verificare |
-| TI-74 | `SAVE "1.NOME"` (nome obbligatorio) | `OLD "1.NOME"` o `OLD "1."` (il prossimo file) | `VERIFY "1.NOME"` |
+| PC-1260/1261 | `CSAVE "NAME"` or `CSAVE` | `CLOAD "NAME"` or `CLOAD` | `CLOAD? "NAME"` or `CLOAD?` |
+| PC-E500 | `SAVE "CAS:NAME"` | `LOAD "CAS:NAME"` | not checked |
+| TI-74 | `SAVE "1.NAME"` (name required) | `OLD "1.NAME"` or `OLD "1."` (next file) | `VERIFY "1.NAME"` |
 
-Fonti: manuale del PC-1260/1261 (CSAVE, CLOAD, CLOAD?); *TI-74 Programming Reference Guide*
-(SAVE, OLD, VERIFY). Per il PC-E500 i due comandi indicati sono stati provati.
+Sources: PC-1260/1261 manual (CSAVE, CLOAD, CLOAD?); *TI-74 Programming Reference Guide*
+(SAVE, OLD, VERIFY). For the PC-E500 the two commands shown were tested.
 
-### Caricare file dalla pagina web
+### Joystick and display
 
-Il file caricato dalla pagina web viene scritto direttamente sulla SD, con il Wi-Fi acceso, tramite
-la libreria **SdFat** (la libreria `SD` del core aveva un errore nelle scritture di più settori).
-Gli errori della scheda compaiono nel log come "SD: errore 0x.." e il contatore è anche nello
-stato della pagina web (`sdErr`). Con il CRC attivo vengono rilevati anche gli errori di
-trasmissione sul bus.
-Il limite di dimensione è lo spazio libero sulla SD.
+- **left / right**: REC screen ⟷ home screen ⟷ PLAY screen;
+- **up / down**: file list on the PLAY screen;
+- **press**: start or stop REC and PLAY.
 
-### Scaricare file dalla pagina web
+Do not touch the joystick at power-on: the firmware measures its rest position. On the home screen,
+between `<REC` and `PLAY>`, the **bars** show the Wi-Fi signal (4 = -55 dBm or better; `AP` = fallback
+access point; `--` = Wi-Fi off).
 
-Il download non blocca il PocketTape: il file viene inviato a pezzi mentre display, joystick e
-pagina web continuano a funzionare. Durante il download il display mostra la schermata
-**DOWNLOAD** (nome, KB inviati, barra, velocita') e il joystick e' ignorato; un download alla
-volta, non durante REC/PLAY. A fine download il riepilogo (velocita', pause) compare nel messaggio
-di stato della pagina e sul monitor seriale.
+### Uploading files from the web page
 
-La velocita' varia molto (da circa 15 a oltre 150 KB/s): il flusso dall'ESP32 si ferma a tratti per
-secondi in attesa delle conferme TCP, con qualunque codice di invio (anche con la funzione della
-libreria Arduino). Il limite misurato e' il collegamento radio del Super Mini (segnale debole anche
-a pochi metri): vedi la modifica dell'antenna in `hardware/COLLEGAMENTI.md`.
+The uploaded file is written straight to the SD card, with Wi-Fi on, through the **SdFat** library.
+The size limit is the free space on the card. Measured: 7.5 MB in 45 s (165 KB/s), no errors.
 
-Nella schermata principale, tra `<REC` e `PLAY>`, le **tacche** indicano il segnale Wi-Fi
-(4 = -55 dBm o meglio; `AP` = access point di riserva; `--` = Wi-Fi spento).
+SD card errors appear in the log as "SD: errore 0x.." and their count is also in the web page
+status (`sdErr`). With the CRC on, transmission errors on the SPI bus are detected too.
 
-### Wi-Fi durante il nastro
+### Downloading files from the web page
 
-Il Wi-Fi dell'ESP32-C3 usa lo stesso processore che temporizza il segnale e può introdurre piccoli
-ritardi. L'impostazione **"Spegni il Wi-Fi durante PLAY/REC"** (pagina web, Impostazioni) li
-elimina, ma alla fine dell'operazione l'ESP32 deve ricollegarsi alla rete.
+A download does not block PocketTape: the file is sent in pieces while the display, the joystick
+and the web page keep working. During a download the display shows the **DOWNLOAD** screen (name,
+KB sent, progress bar, speed) and the joystick is ignored; one download at a time, not during
+REC/PLAY. At the end, a summary (speed, pauses) appears in the web page status and in the serial log.
 
-Di default è **disattivata** (`DEFAULT_WIFI_OFF_DURING_TAPE false`): il Wi-Fi resta acceso e la
-rete non cade. Alla fine di ogni operazione il messaggio di stato riporta il **jitter massimo**
-misurato: se una registrazione o una riproduzione non riesce e il jitter è alto (decine di µs),
-attiva l'impostazione.
+Measured: 7.5 MB in 31 s (249 KB/s). Each summary also reports the access point used, its channel,
+the signal and the minimum free memory.
 
-## Collaudo passo per passo
+### Wi-Fi
 
-1. **Collegamenti**: segui `hardware/COLLEGAMENTI.md` e verifica il pinout con il tester.
-2. **Ingresso**: nella pagina web, il pallino *MT OUT* mostra il livello del pin in tempo reale.
-   Durante un `CSAVE` deve "sfarfallare".
-3. **Registrazione**: registra un programma corto, scarica il WAV e analizzalo:
+- **Strongest access point**: before each attempt the firmware scans for all the access points with
+  the configured name and joins the strongest one (useful with mesh networks or repeaters that share
+  the same name). The log lists every access point found and the one chosen.
+- **Transmit power in two steps**: 8.5 dBm while connecting (at full power the Super Mini often fails
+  to authenticate) and 19.5 dBm once connected (at lower power the access point loses packets).
+  Both values are in `config.h`.
+- **Antenna**: the Super Mini antenna is weak; see the optional antenna mod in
+  [`hardware/WIRING.md`](hardware/WIRING.md).
+
+### Wi-Fi during tape operations
+
+The ESP32-C3 Wi-Fi runs on the same processor that times the signal and can add small delays.
+The **"Spegni il Wi-Fi durante PLAY/REC"** setting (switch off Wi-Fi during PLAY/REC, on the web
+page) removes them, but at the end of the operation the ESP32 has to reconnect to the network.
+
+It is **off** by default (`DEFAULT_WIFI_OFF_DURING_TAPE false`): Wi-Fi stays on and the network does
+not drop. At the end of every operation the status message reports the **maximum jitter** and the
+lost samples: if a recording or playback fails and the jitter is high (tens of µs), turn the setting on.
+
+## Step-by-step bring-up
+
+1. **Wiring**: follow [`hardware/WIRING.md`](hardware/WIRING.md) and check the connector pinout with
+   a multimeter.
+2. **Input**: on the web page the *MT OUT* dot shows the pin level in real time. During a `CSAVE`
+   it must flicker.
+3. **Recording**: record a short program, download the WAV and analyze it:
    ```bash
-   python3 tools/analizza_wav.py REC_0001.WAV
+   python3 tools/analyze_wav.py REC_0001.WAV
    ```
-   Devi vedere due picchi netti nell'istogramma (es. circa 125 µs e 250 µs per il PC-1261).
-   Per una verifica completa, `wav2bin` di PocketTools deve riconvertire il file nel programma originale.
-4. **Riproduzione**: fai `NEW` sul pocket, poi `CLOAD` del file appena registrato.
-5. Se il pocket non riconosce il segnale in riproduzione, prova l'opzione **"Inverti il segnale in
-   riproduzione"**. Per i WAV registrati altrove, analizzali prima con lo script.
+   You should see two sharp peaks in the histogram (e.g. about 125 µs and 250 µs for the PC-1261).
+   For a full check, PocketTools `wav2bin` must convert the file back into the original program.
+4. **Playback**: `NEW` on the pocket, then `CLOAD` of the file you just recorded.
+5. If the pocket does not recognize the signal on playback, try the **"Inverti il segnale in
+   riproduzione"** option (invert the playback signal). WAVs recorded elsewhere are best analyzed
+   with the script first.
 
-## Limiti e cose da verificare
+## Limits
 
-- Il pinout del connettore e i livelli logici vanno **verificati sul tuo esemplare** prima di collegare.
-- Il controllo *remote* del motore non è gestito: la registrazione parte e si ferma da sola in base
-  al segnale.
-- I WAV da riprodurre devono essere PCM (8, 16, 24 o 32 bit, mono o stereo) fino a 50 kHz. I file
-  digitalizzati da cassette vere conviene ripulirli con PocketTools prima di usarli.
-- Il firmware compila con Arduino-ESP32 2.0.9 e 3.1.1, ma **non è ancora stato provato su hardware reale**.
+- Check the connector pinout and the logic levels **on your own unit** before connecting.
+- The motor *remote* control is not used: recording starts and stops by itself, following the signal.
+- WAVs to play must be PCM (8, 16, 24 or 32 bit, mono or stereo) up to 50 kHz. Files digitized from
+  real cassettes are best cleaned up with PocketTools first.
+- The SD card must be FAT16 or FAT32.
 
-## Test sul PC
+## Tests on a PC
 
 ```bash
 cd test && g++ -std=c++11 -I../firmware/SharpTape test_wav.cpp -o test_wav && ./test_wav
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Paolo Iocco.

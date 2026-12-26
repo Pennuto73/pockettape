@@ -1,12 +1,12 @@
-# Schema PocketTape nel formato nativo di EasyEDA Standard (JSON), dagli stessi dati di genera_schema.py.
-# Formato: easyeda-documents/Open-File-Format/schematic.md. 1 pixel EasyEDA = 10 mil.
-# Uso: python3 tools/genera_schema_easyeda.py hardware/easyeda/pockettape-easyeda.json
+# PocketTape schematic in the native EasyEDA Standard format (JSON), from the same data as gen_schematic.py.
+# Format: easyeda-documents/Open-File-Format/schematic.md. 1 EasyEDA pixel = 10 mil.
+# Usage: python3 tools/gen_schematic_easyeda.py hardware/easyeda/pockettape-easyeda.json
 import sys, os, json, runpy, tempfile, uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1]
 tmp = tempfile.mkdtemp()
-sys.argv = [os.path.join(HERE, "genera_schema.py"), tmp, os.path.join(tmp, "x.kicad_sch")]
-G = runpy.run_path(os.path.join(HERE, "genera_schema.py"))
+sys.argv = [os.path.join(HERE, "gen_schematic.py"), tmp, os.path.join(tmp, "x.kicad_sch")]
+G = runpy.run_path(os.path.join(HERE, "gen_schematic.py"))
 syms, placements, notes = G["syms"], G["placements"], G["notes"]
 
 gid = [0]
@@ -44,7 +44,7 @@ def lib_shapes(sd, X, Y):
     return out
 
 def pin_str(ref, pn, num, x, y, ln, o, t, X, Y, ic):
-    ax, ay = X + x, Y - y               # punto di collegamento (pin dot), in mil
+    ax, ay = X + x, Y - y               # connection point (pin dot), in mil
     pins_out.append((ref, num, ax, ay))
     if o == 'R':   path, nx, ny, na = "M %s %s h %s" % (P(ax), P(ay), P(ln)), ax + ln + 30, ay + 25, "start"
     elif o == 'L': path, nx, ny, na = "M %s %s h -%s" % (P(ax), P(ay), P(ln)), ax - ln - 30, ay + 25, "end"
@@ -104,7 +104,7 @@ doc = {
 }
 json.dump(doc, open(OUT, "w"), ensure_ascii=False, indent=0)
 
-# Verifica: pin, filo ed etichetta sono collegati solo se hanno lo stesso punto
+# Check: pin, wire and label are connected only if they share the same point
 parent = {}
 def find(a):
     while parent.setdefault(a, a) != a: a = parent[a]
@@ -120,4 +120,4 @@ named = {find(k): k[1] for k in list(parent) if k[0] == "net"}
 res = {named[r]: sorted(v) for r, v in nets.items() if r in named}
 if len(sys.argv) > 2 or os.environ.get("NETS_OUT"):
     json.dump(res, open(os.environ.get("NETS_OUT", OUT + ".nets.json"), "w"), indent=1, sort_keys=True)
-print("forme:", len(shapes), "reti con nome:", len(res))
+print("shapes:", len(shapes), "named nets:", len(res))

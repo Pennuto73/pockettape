@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 // Pin (numeri GPIO dell'ESP32-C3)
 // ---------------------------------------------------------------------------
-// Segnali nastro (MAI diretti: partitore/resistenza o 74HC4050/74HCT125, vedi COLLEGAMENTI.md)
+// Segnali nastro (MAI diretti: scheda di interfaccia nastro, vedi hardware/WIRING.md)
 #define PIN_TAPE_IN     3    // <- IN della scheda nastro  (Sharp pin 7 MT OUT / TI-74 pin 6 D3)
 #define PIN_TAPE_OUT    10   // -> OUT della scheda nastro (Sharp pin 6 XIN    / TI-74 pin 3 D0)
 #define TAPE_OUT_INVERTED 1  // 1 = uscita con NPN open-collector (scheda comune); 0 = collegamento diretto
@@ -67,7 +67,7 @@
 #define AP_SSID         "PocketTape"
 #define AP_PASS         "sharp1261"      // almeno 8 caratteri
 #define MDNS_NAME       "pockettape"     // http://pockettape.local
-// Potenza di trasmissione Wi-Fi in due fasi (vedi docs/ESP32C3_LEZIONI.md):
+// Potenza di trasmissione Wi-Fi in due fasi (vedi docs/ESP32C3_LESSONS.md):
 // - durante la connessione bassa: a piena potenza il SuperMini spesso non si autentica
 //   (motivo 2, AUTH_EXPIRE);
 // - da connessi alta: piu' bassa l'AP perde i pacchetti (MISSING_ACKS, pause TCP).

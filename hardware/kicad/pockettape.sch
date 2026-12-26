@@ -8,7 +8,7 @@ Title "PocketTape"
 Date "2026-11-22"
 Rev "1"
 Comp ""
-Comment1 "Registratore digitale per pocket Sharp e TI-74"
+Comment1 "Digital tape recorder for Sharp and TI-74 pocket computers"
 Comment2 ""
 Comment3 ""
 Comment4 ""
@@ -86,15 +86,15 @@ Wire Wire Line
 Text Label 3950 2950 0    50   ~ 0
 JOY_Y
 Text Notes 2200 1750 0    60   ~ 0
-ESP32-C3 Super Mini - alimentato dall'USB, MAI dal pocket
+ESP32-C3 Super Mini - powered from USB, NEVER from the pocket computer
 Text Notes 2200 3400 0    50   ~ 0
-IO8 = LED blu sul modulo (nessun collegamento esterno)
+IO8 = blue LED on the module (no external connection)
 $Comp
 L SD_Module J1
 U 1 1 5F000002
 P 6000 1700
 F 0 "J1" H 6000 1250 50  0000 C CNN
-F 1 "Lettore microSD SPI" H 6000 2150 50  0000 C CNN
+F 1 "microSD reader (SPI)" H 6000 2150 50  0000 C CNN
 F 2 "" H 6000 1700 50  0001 C CNN
 F 3 "" H 6000 1700 50  0001 C CNN
 	1    6000 1700
@@ -125,7 +125,7 @@ Wire Wire Line
 Text Label 5200 1950 2    50   ~ 0
 SD_MISO
 Text Notes 5300 1050 0    50   ~ 0
-Lettore SD (in alternativa: +3.3 del modulo su +3V3, +5 scollegato)
+SD reader (alternatively: module +3.3 to +3V3, +5 not connected)
 $Comp
 L Nokia5110_LCD J2
 U 1 1 5F000003
@@ -189,7 +189,7 @@ Wire Wire Line
 Text Label 7300 4250 3    50   ~ 0
 +3V3
 Text Notes 5300 2550 0    50   ~ 0
-Display Nokia 5110: SCK e MOSI in comune con la SD
+Nokia 5110 display: SCK and MOSI shared with the SD
 $Comp
 L Joystick_KY-023 J3
 U 1 1 5F000005
@@ -222,9 +222,9 @@ Wire Wire Line
 Text Label 5150 5200 2    50   ~ 0
 JOY_SW
 Text Notes 5300 4450 0    50   ~ 0
-Joystick: alimentazione a 3V3, NON 5V
+Joystick: powered from 3V3, NOT 5V
 Text Notes 1500 5500 0    70   ~ 0
-SCHEDA DI INTERFACCIA NASTRO (comune a Sharp e TI-74)
+TAPE INTERFACE BOARD (shared by Sharp and TI-74)
 $Comp
 L R R2
 U 1 1 5F000006
@@ -264,7 +264,7 @@ Wire Wire Line
 Text Label 3250 6800 0    50   ~ 0
 TAPE_IN
 Text Notes 1500 7200 0    50   ~ 0
-Ingresso: diodo con catodo verso il cavo; pull-up 33k (10k con Schottky)
+Input: diode with cathode towards the cable; 33k pull-up (10k with a Schottky)
 $Comp
 L R R3
 U 1 1 5F000008
@@ -346,13 +346,13 @@ Wire Wire Line
 Text Label 4700 8350 3    50   ~ 0
 TAPE_OUT_LINE
 Text Notes 1500 9700 0    50   ~ 0
-Uscita: NPN open collector, pull-up 10k verso la Vcc del pocket (TAPE_OUT_INVERTED 1)
+Output: NPN open collector, 10k pull-up to the pocket Vcc (TAPE_OUT_INVERTED 1)
 $Comp
 L Tape_Connector_4p J4
 U 1 1 5F00000C
 P 6300 7700
 F 0 "J4" H 6300 7350 50  0000 C CNN
-F 1 "Connettore scheda nastro" H 6300 8050 50  0000 C CNN
+F 1 "Tape board connector" H 6300 8050 50  0000 C CNN
 F 2 "" H 6300 7700 50  0001 C CNN
 F 3 "" H 6300 7700 50  0001 C CNN
 	1    6300 7700
@@ -375,7 +375,7 @@ Wire Wire Line
 Text Label 5550 7850 2    50   ~ 0
 POCKET_VCC
 Text Notes 8000 5500 0    70   ~ 0
-CAVI (uno alla volta sul connettore J4)
+CABLES (one at a time on connector J4)
 $Comp
 L Sharp_11pin J5
 U 1 1 5F00000D
@@ -443,5 +443,5 @@ Wire Wire Line
 Text Label 11150 7100 2    50   ~ 0
 GND
 Text Notes 10800 7600 0    50   ~ 0
-TI-74: pin 3 D0, 6 D3, 10 GND; VCC del connettore J4 non collegato
+TI-74: pin 3 D0, 6 D3, 10 GND; J4 VCC not connected
 $EndSCHEMATC

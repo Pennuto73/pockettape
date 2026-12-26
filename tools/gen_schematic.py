@@ -1,15 +1,17 @@
-# Genera lo schema PocketTape in formato KiCad 5 (legacy) per EasyEDA Standard
+# Generates the PocketTape schematic in KiCad 5 (legacy) format, for EasyEDA Standard,
+# plus a KiCad 6+ file used for verification and for the PDF.
+# Usage: python3 tools/gen_schematic.py hardware/kicad hardware/kicad/pockettape.kicad_sch
 import sys, os
 OUT = sys.argv[1]
 NAME = "pockettape"
 
-# ---------------------------------------------------------------- libreria
+# ---------------------------------------------------------------- library
 syms = {}
 def sym(name, ref, body, pins, fields=(0, 0, 0, 0), extra=""):
     syms[name] = dict(ref=ref, body=body, pins=pins, fields=fields, extra=extra)
 
 def box_ic(name, ref, left, right, w=800, pitch=100, top_pins=(), bottom_pins=()):
-    # left/right: lista di (nome, numero, tipo); pin lunghi 200
+    # left/right: list of (name, number, type); pins 200 mil long
     n = max(len(left), len(right))
     h = n * pitch + 100
     y0 = (n - 1) * pitch // 2
@@ -21,7 +23,7 @@ def box_ic(name, ref, left, right, w=800, pitch=100, top_pins=(), bottom_pins=()
     body = "S %d %d %d %d 0 1 10 f" % (-w // 2, h // 2, w // 2, -h // 2)
     sym(name, ref, body, pins, fields=(0, h // 2 + 100, 0, -h // 2 - 100))
 
-# ESP32-C3 Super Mini (ordine fisico dei pin)
+# ESP32-C3 Super Mini (physical pin order)
 box_ic("ESP32-C3_SuperMini", "U",
        left=[("IO5", 1, 'B'), ("IO6", 2, 'B'), ("IO7", 3, 'B'), ("IO8", 4, 'B'),
              ("IO9", 5, 'B'), ("IO10", 6, 'B'), ("IO20", 7, 'B'), ("IO21", 8, 'B')],
@@ -42,13 +44,13 @@ box_ic("Sharp_11pin", "J", left=[("NC", 1, 'N'), ("VCC", 2, 'P'), ("GND", 3, 'P'
 box_ic("TI74_DockBus_10pin", "J", left=[("PO_+6V", 1, 'P'), ("PI", 2, 'P'), ("D0", 3, 'P'), ("D1", 4, 'P'),
                                         ("D2", 5, 'P'), ("D3", 6, 'P'), ("HSK", 7, 'P'), ("BAV", 8, 'P'),
                                         ("RESET", 9, 'P'), ("GND", 10, 'P')], right=[], w=700)
-# Resistenza verticale
+# Vertical resistor
 sym("R", "R", "S -40 100 40 -100 0 1 10 N",
     [("~", 1, 0, 150, 50, 'D', 'P'), ("~", 2, 0, -150, 50, 'U', 'P')], fields=(80, 0, -80, 0))
-# Diodo orizzontale: catodo (1) a sinistra, anodo (2) a destra
+# Horizontal diode: cathode (1) on the left, anode (2) on the right
 sym("D", "D", "P 2 0 1 10 -50 50 -50 -50 N\nP 4 0 1 10 50 50 50 -50 -50 0 50 50 N",
     [("K", 1, -150, 0, 100, 'R', 'P'), ("A", 2, 150, 0, 100, 'L', 'P')], fields=(0, 100, 0, -100))
-# NPN, piedini 1=C 2=B 3=E (TO-92 BC337: C B E)
+# NPN, pins 1=C 2=B 3=E (TO-92 BC337: C B E)
 sym("Q_NPN_CBE", "Q",
     "C 50 0 111 0 1 10 N\nP 2 0 1 15 0 75 0 -75 N\nP 2 0 1 10 0 25 100 100 N\n"
     "P 2 0 1 10 0 -25 100 -100 N\nP 4 0 1 10 90 -70 70 -90 50 -50 90 -70 F",
@@ -71,13 +73,13 @@ def lib_text():
     L += ["#", "#End Library", ""]
     return "\n".join(L)
 
-# ---------------------------------------------------------------- schema
+# ---------------------------------------------------------------- schematic
 items = []
 placements = []
 notes = []
 ts = [0x5F000000]
 def comp(libname, ref, value, x, y, nets, note=None):
-    """nets: dict numero_pin -> nome rete (None = non collegato)"""
+    """nets: dict pin_number -> net name (None = not connected)"""
     ts[0] += 1
     s = syms[libname]
     placements.append((libname, ref, value, x, y, nets))
@@ -111,35 +113,35 @@ def note(x, y, text, size=60):
 comp("ESP32-C3_SuperMini", "U1", "ESP32-C3 Super Mini", 3000, 2600, {
     1: "SD_MISO", 2: "MOSI", 3: "SD_CS", 4: None, 5: "LCD_RST", 6: "TAPE_OUT_DRV", 7: "LCD_SCE", 8: "LCD_DC",
     16: "+5V", 15: "GND", 14: "+3V3", 13: "SCK", 12: "TAPE_IN", 11: "JOY_SW", 10: "JOY_X", 9: "JOY_Y"})
-note(2200, 1750, "ESP32-C3 Super Mini - alimentato dall'USB, MAI dal pocket")
-note(2200, 3400, "IO8 = LED blu sul modulo (nessun collegamento esterno)", 50)
+note(2200, 1750, "ESP32-C3 Super Mini - powered from USB, NEVER from the pocket computer")
+note(2200, 3400, "IO8 = blue LED on the module (no external connection)", 50)
 # --- SD
-comp("SD_Module", "J1", "Lettore microSD SPI", 6000, 1700, {
+comp("SD_Module", "J1", "microSD reader (SPI)", 6000, 1700, {
     1: "GND", 2: "+5V", 3: "SD_CS", 4: "MOSI", 5: "SCK", 6: "SD_MISO"})
-note(5300, 1050, "Lettore SD (in alternativa: +3.3 del modulo su +3V3, +5 scollegato)", 50)
+note(5300, 1050, "SD reader (alternatively: module +3.3 to +3V3, +5 not connected)", 50)
 # --- Display
 comp("Nokia5110_LCD", "J2", "Nokia 5110 (PCD8544)", 6000, 3300, {
     1: "+3V3", 2: "GND", 3: "LCD_SCE", 4: "LCD_RST", 5: "LCD_DC", 6: "MOSI", 7: "SCK", 8: "LCD_LED"})
 comp("R", "R1", "330", 7300, 3800, {1: "LCD_LED", 2: "+3V3"})
-note(5300, 2550, "Display Nokia 5110: SCK e MOSI in comune con la SD", 50)
+note(5300, 2550, "Nokia 5110 display: SCK and MOSI shared with the SD", 50)
 # --- Joystick
 comp("Joystick_KY-023", "J3", "Joystick PS2 (KY-023)", 6000, 5000, {
     1: "GND", 2: "+3V3", 3: "JOY_X", 4: "JOY_Y", 5: "JOY_SW"})
-note(5300, 4450, "Joystick: alimentazione a 3V3, NON 5V", 50)
-# --- Scheda nastro
-note(1500, 5500, "SCHEDA DI INTERFACCIA NASTRO (comune a Sharp e TI-74)", 70)
+note(5300, 4450, "Joystick: powered from 3V3, NOT 5V", 50)
+# --- Tape interface board
+note(1500, 5500, "TAPE INTERFACE BOARD (shared by Sharp and TI-74)", 70)
 comp("R", "R2", "33k", 1900, 6200, {1: "+3V3", 2: "TAPE_IN"})
 comp("D", "D1", "1N4148 / BAT42", 2800, 6800, {1: "TAPE_IN_LINE", 2: "TAPE_IN"})
-note(1500, 7200, "Ingresso: diodo con catodo verso il cavo; pull-up 33k (10k con Schottky)", 50)
+note(1500, 7200, "Input: diode with cathode towards the cable; 33k pull-up (10k with a Schottky)", 50)
 comp("R", "R3", "2k2", 1900, 8200, {1: "TAPE_OUT_DRV", 2: "Q1_B"})
 comp("R", "R4", "270k", 2700, 8900, {1: "Q1_B", 2: "GND"})
 comp("Q_NPN_CBE", "Q1", "BC337", 3700, 8400, {1: "TAPE_OUT_LINE", 2: "Q1_B", 3: "GND"})
 comp("R", "R5", "10k", 4700, 7900, {1: "POCKET_VCC", 2: "TAPE_OUT_LINE"})
-note(1500, 9700, "Uscita: NPN open collector, pull-up 10k verso la Vcc del pocket (TAPE_OUT_INVERTED 1)", 50)
-comp("Tape_Connector_4p", "J4", "Connettore scheda nastro", 6300, 7700, {
+note(1500, 9700, "Output: NPN open collector, 10k pull-up to the pocket Vcc (TAPE_OUT_INVERTED 1)", 50)
+comp("Tape_Connector_4p", "J4", "Tape board connector", 6300, 7700, {
     1: "GND", 2: "TAPE_IN_LINE", 3: "TAPE_OUT_LINE", 4: "POCKET_VCC"})
-# --- Cavi
-note(8000, 5500, "CAVI (uno alla volta sul connettore J4)", 70)
+# --- Cables
+note(8000, 5500, "CABLES (one at a time on connector J4)", 70)
 comp("Sharp_11pin", "J5", "Sharp 11 pin (PC-1260/1261, PC-E500)", 9200, 6700, {
     1: None, 2: "POCKET_VCC", 3: "GND", 4: None, 5: None, 6: "TAPE_OUT_LINE", 7: "TAPE_IN_LINE",
     8: None, 9: None, 10: None, 11: None})
@@ -147,11 +149,11 @@ note(8300, 7650, "Sharp: pin 2 Vcc, 3 GND, 6 XIN, 7 MT OUT", 50)
 comp("TI74_DockBus_10pin", "J6", "TI-74 DOCK-BUS", 12000, 6650, {
     1: None, 2: None, 3: "TAPE_OUT_LINE", 4: None, 5: None, 6: "TAPE_IN_LINE", 7: None, 8: None,
     9: None, 10: "GND"})
-note(10800, 7600, "TI-74: pin 3 D0, 6 D3, 10 GND; VCC del connettore J4 non collegato", 50)
+note(10800, 7600, "TI-74: pin 3 D0, 6 D3, 10 GND; J4 VCC not connected", 50)
 
 sch = ["EESchema Schematic File Version 4", "EELAYER 30 0", "EELAYER END",
        "$Descr A3 16535 11693", "encoding utf-8", "Sheet 1 1", 'Title "PocketTape"',
-       'Date "2026-11-22"', 'Rev "1"', 'Comp ""', 'Comment1 "Registratore digitale per pocket Sharp e TI-74"',
+       'Date "2026-11-22"', 'Rev "1"', 'Comp ""', 'Comment1 "Digital tape recorder for Sharp and TI-74 pocket computers"',
        'Comment2 ""', 'Comment3 ""', 'Comment4 ""', "$EndDescr"] + items + ["$EndSCHEMATC", ""]
 os.makedirs(OUT, exist_ok=True)
 open(os.path.join(OUT, NAME + ".sch"), "w").write("\n".join(sch))
@@ -160,7 +162,7 @@ open(os.path.join(OUT, NAME + ".lib"), "w").write(lt)
 open(os.path.join(OUT, NAME + "-cache.lib"), "w").write(lt)
 open(os.path.join(OUT, NAME + ".pro"), "w").write("update=22/11/2026\nversion=1\n[eeschema]\nversion=1\nLibDir=\n[eeschema/libraries]\nLibName1=" + NAME + "\n")
 
-# ---------------------------------------------------------------- KiCad 6+ (solo per la verifica)
+# ---------------------------------------------------------------- KiCad 6+ (verification and PDF)
 import uuid as _u
 def U(): return str(_u.uuid4())
 mm = lambda v: round(v * 0.0254, 4)

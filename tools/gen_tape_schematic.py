@@ -1,5 +1,5 @@
-# Schema illustrato della scheda nastro (ingresso e uscita verso il pocket) -> SVG
-# Uso: python3 tools/genera_schema_nastro.py hardware/schema-nastro/schema-nastro.svg
+# Illustrated schematic of the tape interface board (input and output to the pocket computer) -> SVG
+# Usage: python3 tools/gen_tape_schematic.py hardware/tape-interface/tape-interface.svg
 import sys
 OUT = sys.argv[1]
 W, H = 1500, 1000
@@ -22,7 +22,7 @@ def res_h(x1, x2, y, name, val):
     line(x1, y, m - 22, y); line(m + 22, y, x2, y)
     add(f'<rect x="{m-22}" y="{y-9}" width="44" height="18" fill="#fff" stroke="#8b0000" stroke-width="2.5"/>')
     text(m, y - 16, name, 15, "middle", "#8b0000", True); text(m, y + 30, val, 14, "middle", "#8b0000")
-def diode(x1, x2, y):   # anodo a sinistra, catodo a destra
+def diode(x1, x2, y):   # anode on the left, cathode on the right
     m = (x1 + x2) / 2
     line(x1, y, m - 14, y); line(m + 14, y, x2, y)
     add(f'<polygon points="{m-14},{y-14} {m-14},{y+14} {m+14},{y}" fill="#fff" stroke="#8b0000" stroke-width="2.5"/>')
@@ -37,8 +37,8 @@ def npn(cx, cy):
 
 add(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="Arial, Helvetica, sans-serif">')
 add(f'<rect width="{W}" height="{H}" fill="#fff"/>')
-text(30, 40, "PocketTape – scheda di interfaccia nastro (ingresso e uscita verso il pocket)", 24, bold=True)
-text(30, 66, "Una sola scheda per Sharp e TI-74; il cavo (Sharp 11 pin oppure TI-74 DOCK-BUS) si collega a J4, uno alla volta. Pin GPIO da config.h.", 14, c="#555")
+text(30, 40, "PocketTape – tape interface board (input from and output to the pocket computer)", 24, bold=True)
+text(30, 66, "One board for Sharp and TI-74; the cable (Sharp 11-pin or TI-74 DOCK-BUS) plugs into J4, one at a time. GPIO pins from config.h.", 14, c="#555")
 
 mx1, mx2, top = 120, 330, 140
 add(f'<rect x="{mx1}" y="{top}" width="{mx2-mx1}" height="470" rx="12" fill="#1f3b73"/>')
@@ -69,13 +69,13 @@ line(xg - 7, yg, 370, yg); gnd(370, yg)
 
 xi, yi = py["GPIO3"]
 NODE_IN_X = 560
-res_v(NODE_IN_X, 110, yi, "R2", "33 kΩ  (10 kΩ con Schottky)")
+res_v(NODE_IN_X, 110, yi, "R2", "33 kΩ  (10 kΩ with a Schottky)")
 line(xi - 7, yi, NODE_IN_X, yi); dot(NODE_IN_X, yi)
 text(345, yi - 10, "GPIO3 = IN", 14, c="#1a7f37", bold=True)
 diode(NODE_IN_X, 760, yi)
 text(660, yi - 24, "D1  1N4148 / BAT42", 15, "middle", "#8b0000", True)
-text(640, yi + 36, "anodo", 12, "middle", "#555"); text(690, yi + 36, "catodo", 12, "middle", "#555")
-text(660, yi + 52, "(fascia verso il cavo)", 12, "middle", "#555", italic=True)
+text(640, yi + 36, "anode", 12, "middle", "#555"); text(690, yi + 36, "cathode", 12, "middle", "#555")
+text(660, yi + 52, "(band towards the cable)", 12, "middle", "#555", italic=True)
 
 JX, JY = 990, 330
 pins_j = [("2", "IN", 0), ("4", "VCC", 1), ("3", "OUT", 2), ("1", "GND", 3)]
@@ -94,7 +94,7 @@ QX, QY = 900, 760
 BASE = (QX - 44, QY)
 poly([(xo + 7, yo), (70, yo), (70, QY), (450, QY)])
 text(90, QY - 10, "GPIO10 = OUT", 14, c="#1a7f37", bold=True)
-res_h(450, 600, QY, "R3", "2,2 kΩ")
+res_h(450, 600, QY, "R3", "2.2 kΩ")
 line(600, QY, BASE[0], QY); dot(700, QY)
 res_v(700, QY, 890, "R4", "270 kΩ"); gnd(700, 890)
 npn(QX, QY)
@@ -106,7 +106,7 @@ line(QX + 14, QY - 44, CX, CY); dot(CX, CY)
 line(CX, CY, JX - 30, CY)
 res_v(CX, jy["VCC"], CY, "R5", "10 kΩ")
 line(CX, jy["VCC"], JX - 30, jy["VCC"])
-text(CX - 8, jy["VCC"] - 8, "VCC del pocket (Sharp)", 12, "end", "#c0392b")
+text(CX - 22, jy["VCC"] + 22, "pocket VCC (Sharp)", 12, "end", "#c0392b")
 gnd(JX - 30, jy["GND"])
 
 def cable(x, y, title, rows, note):
@@ -116,26 +116,26 @@ def cable(x, y, title, rows, note):
         yy = y + 54 + i * 28
         text(x + 14, yy, j, 14, c=c, bold=True); text(x + 110, yy, "→", 14, c="#555"); text(x + 140, yy, p, 14, bold=True); text(x + 205, yy, s, 13, c="#444")
     if note: text(x + 14, y + 52 + 28 * len(rows), note, 12, c="#a33", italic=True)
-cable(1110, 110, "Cavo Sharp (connettore 11 pin)",
-      [("J4.1 GND", "pin 3", "GND", "#222"), ("J4.2 IN", "pin 7", "MT OUT (dati dal pocket)", "#1a7f37"),
-       ("J4.3 OUT", "pin 6", "XIN (dati al pocket)", "#1a7f37"), ("J4.4 VCC", "pin 2", "Vcc del pocket", "#c0392b")],
-      "Altri pin scollegati. PC-1260/1261, PC-E500.")
-cable(1110, 330, "Cavo TI-74 (DOCK-BUS 10 pin)",
-      [("J4.1 GND", "pin 10", "GND", "#222"), ("J4.2 IN", "pin 6", "D3 (dati dal TI)", "#1a7f37"),
-       ("J4.3 OUT", "pin 3", "D0 (dati al TI)", "#1a7f37"), ("J4.4 VCC", "–", "non collegato", "#c0392b")],
-      "Il TI ha pull-up interni da 2,2 kΩ su D0 e D3.")
+cable(1110, 110, "Sharp cable (11-pin connector)",
+      [("J4.1 GND", "pin 3", "GND", "#222"), ("J4.2 IN", "pin 7", "MT OUT (data from pocket)", "#1a7f37"),
+       ("J4.3 OUT", "pin 6", "XIN (data to pocket)", "#1a7f37"), ("J4.4 VCC", "pin 2", "pocket Vcc", "#c0392b")],
+      "Other pins not connected. PC-1260/1261, PC-E500.")
+cable(1110, 330, "TI-74 cable (10-pin DOCK-BUS)",
+      [("J4.1 GND", "pin 10", "GND", "#222"), ("J4.2 IN", "pin 6", "D3 (data from the TI)", "#1a7f37"),
+       ("J4.3 OUT", "pin 3", "D0 (data to the TI)", "#1a7f37"), ("J4.4 VCC", "–", "not connected", "#c0392b")],
+      "The TI has internal 2.2 kΩ pull-ups on D0 and D3.")
 add('<rect x="1110" y="560" width="370" height="120" rx="8" fill="#f7f7f7" stroke="#999"/>')
 text(1124, 586, "BC337 (TO-92)", 16, bold=True)
-text(1124, 610, "lato piatto verso di te, piedini in basso:", 13, c="#444")
+text(1124, 610, "flat side towards you, leads down:", 13, c="#444")
 for i, l in enumerate("CBE"):
     add(f'<rect x="{1200+i*50}" y="620" width="36" height="40" fill="#333" rx="4"/>')
     text(1218 + i * 50, 645, l, 16, "middle", "#fff", True)
-text(1124, 672, "C collettore · B base · E emettitore", 12, c="#444")
+text(1124, 672, "C collector · B base · E emitter", 12, c="#444")
 
 add('<rect x="30" y="930" width="1450" height="1" fill="#ccc"/>')
-notes = ["Ingresso: pocket a livello basso → D1 conduce → GPIO3 ≈ 0,3–0,6 V; livello alto → D1 interdetto, GPIO3 = 3,3 V da R2. L'ESP32 non vede mai i 5–6 V del pocket.",
-         "Uscita: GPIO10 alto → Q1 conduce → linea del pocket a GND; GPIO10 basso (riposo) → linea alta tramite R5 (Sharp) o pull-up interno (TI-74). Firmware: TAPE_OUT_INVERTED 1.",
-         "Componenti: D1 1N4148 o Schottky BAT42/43/85 · R2 33 kΩ · R3 2,2 kΩ · R4 270 kΩ · R5 10 kΩ · Q1 BC337 (o BC547, 2N3904) · J4 connettore 4 pin. ESP32 alimentato dall'USB, mai dal pocket."]
+notes = ["Input: pocket line low → D1 conducts → GPIO3 ≈ 0.3–0.6 V; line high → D1 off, GPIO3 = 3.3 V through R2. The ESP32 never sees the 5–6 V of the pocket.",
+         "Output: GPIO10 high → Q1 conducts → pocket line to GND; GPIO10 low (idle) → line high through R5 (Sharp) or the internal pull-up (TI-74). Firmware: TAPE_OUT_INVERTED 1.",
+         "Parts: D1 1N4148 or Schottky BAT42/43/85 · R2 33 kΩ · R3 2.2 kΩ · R4 270 kΩ · R5 10 kΩ · Q1 BC337 (or BC547, 2N3904) · J4 4-pin connector. ESP32 powered from USB, never from the pocket."]
 for i, n in enumerate(notes):
     text(30, 955 + i * 20, n, 13, c="#333")
 add('</svg>')
