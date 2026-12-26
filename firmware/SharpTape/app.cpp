@@ -658,8 +658,16 @@ static bool sdSetup() {
     Serial.printf("SD non trovata: errore 0x%02X (dato 0x%02X): ", code, sd.card()->errorData());
     printSdErrorText(&Serial, code);
     Serial.println();
-    if (code == SD_CARD_ERROR_CMD59)   // CMD59 = attivazione del CRC
+    if (code == SD_CARD_ERROR_CMD59) {   // CMD59 = attivazione del CRC
+#if USE_SD_CRC
       Serial.println("SD: questa scheda non accetta il CRC: in build_opt.h metti -DUSE_SD_CRC=0");
+#else
+      // Lo sketch e' compilato con il CRC spento, ma la libreria SdFat no: l'IDE ha riusato una
+      // copia compilata prima, quando build_opt.h diceva 2. Serve una ricompilazione completa.
+      Serial.println("SD: la libreria SdFat e' una copia compilata con il CRC acceso: ricompila da zero "
+                     "(es. cambia 'Core Debug Level' nel menu Strumenti e ricompila)");
+#endif
+    }
     sdErrorClear(sd.card(), 0);
   }
   return sdOk;
