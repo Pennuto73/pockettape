@@ -323,6 +323,36 @@ static bool staConfigure() {
   return false;
 }
 
+// Scansione della rete di casa: elenca nel log tutti gli access point con lo stesso nome e
+// restituisce il piu' forte. La rete puo' avere piu' AP con lo stesso SSID (es. uno vicino e
+// uno lontano): WiFi.begin(ssid, pass) da solo si aggancia al primo che risponde.
+static bool staFindBest(uint8_t bssid[6], int32_t& channel, int32_t& rssi) {
+  int n = WiFi.scanNetworks(false, false, false, 300);
+  bool found = false;
+  int count = 0;
+  for (int i = 0; i < n; i++) {
+    if (WiFi.SSID(i) != WIFI_STA_SSID) continue;
+    count++;
+    Serial.printf("Wi-Fi: AP \"%s\" %s canale %ld segnale %ld dBm\n", WIFI_STA_SSID,
+                  WiFi.BSSIDstr(i).c_str(), (long)WiFi.channel(i), (long)WiFi.RSSI(i));
+    if (!found || WiFi.RSSI(i) > rssi) {
+      found = true;
+      rssi = WiFi.RSSI(i);
+      channel = WiFi.channel(i);
+      memcpy(bssid, WiFi.BSSID(i), 6);
+    }
+  }
+  if (count == 0) Serial.printf("Wi-Fi: nessun AP \"%s\" trovato nella scansione\n", WIFI_STA_SSID);
+  WiFi.scanDelete();
+  return found;
+}
+
+static String bssidText(const uint8_t* b) {
+  char t[18];
+  snprintf(t, sizeof t, "%02X:%02X:%02X:%02X:%02X:%02X", b[0], b[1], b[2], b[3], b[4], b[5]);
+  return String(t);
+}
+
 // Collegamento: fino a "attempts" tentativi da 10 s alla rete di casa; se falliscono
 // parte l'access point di riserva (e il loop riprova la rete di casa ogni 2 minuti).
 static void wifiSetup(int attempts) {
@@ -335,8 +365,12 @@ static void wifiSetup(int attempts) {
   Serial.println(WIFI_RETE_PRESENTE ? "Rete: dati da wifi_rete.h"
                                     : "Rete: wifi_rete.h assente, uso l'access point");
   if (strlen(WIFI_STA_SSID) > 0) {
+    WiFi.persistent(false);   // non riscrive le credenziali nella memoria interna a ogni begin()
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
+    // Anche le riconnessioni automatiche del driver: tutti i canali, AP piu' forte
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 #if WIFI_NO_11N
     esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G);
     Serial.println("Wi-Fi: solo 802.11b/g (WIFI_NO_11N)");
@@ -355,10 +389,18 @@ static void wifiSetup(int attempts) {
       for (int i = 0; i < 20 && WiFi.status() == WL_CONNECTED; i++) delay(50);
       delay(200);
       staConfigure();
+      uint8_t bssid[6];
+      int32_t ch = 0, rssi = -127;
+      bool best = staFindBest(bssid, ch, rssi);
       staFailed = false;
-      WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS);
+      if (best) WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS, ch, bssid);
+      else WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS);
       wifiApplyTxPower();
-      Serial.printf("Connessione a %s (tentativo %d)", WIFI_STA_SSID, tries);
+      if (best)
+        Serial.printf("Connessione a %s, AP %s canale %ld (%ld dBm) (tentativo %d)", WIFI_STA_SSID,
+                      bssidText(bssid).c_str(), (long)ch, (long)rssi, tries);
+      else
+        Serial.printf("Connessione a %s (tentativo %d)", WIFI_STA_SSID, tries);
       uint32_t t0 = millis();
       while (WiFi.status() != WL_CONNECTED && !staFailed && millis() - t0 < 10000 &&
              (int32_t)(deadline - millis()) > 0) {
@@ -373,7 +415,9 @@ static void wifiSetup(int attempts) {
   }
   if (connected) {
     apFallback = false;
-    Serial.printf("Connesso, IP: %s, segnale %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    Serial.printf("Connesso, IP: %s, AP %s canale %d, segnale %d dBm, potenza %.1f dBm, heap libero %u\n",
+                  WiFi.localIP().toString().c_str(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(),
+                  WiFi.RSSI(), WiFi.getTxPower() / 4.0f, (unsigned)ESP.getFreeHeap());
   } else {
     WiFi.mode(WIFI_AP);
     WiFi.softAP(AP_SSID, AP_PASS);
@@ -1399,21 +1443,23 @@ static void handleRename() {
 
 static void dlFinish(const char* why) {
   uint32_t ms = millis() - dl.t0;
-  Serial.printf("Download %s: %u di %u byte in %u ms (%u KB/s; lettura SD %u ms)%s%s, segnale %d dBm\n",
+  Serial.printf("Download %s: %u di %u byte in %u ms (%u KB/s; lettura SD %u ms)%s%s, AP %s canale %d, "
+                "segnale %d dBm, heap minimo %u\n",
                 dl.name.c_str(), (unsigned)dl.sent, (unsigned)dl.size, (unsigned)ms,
                 ms ? (unsigned)(dl.sent / ms) : 0, (unsigned)dl.tRead, why ? " INTERROTTO: " : "",
-                why ? why : "", WiFi.RSSI());
+                why ? why : "", WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), WiFi.RSSI(),
+                (unsigned)ESP.getMinFreeHeap());
   Serial.printf("  pause oltre 300 ms: %u, in totale %u ms, la piu' lunga %u ms; pagina web: %u ms in "
                 "totale, max %u ms per richiesta\n",
                 (unsigned)dl.stalls, (unsigned)dl.stallMs, (unsigned)dl.maxStall, (unsigned)dl.webMs,
                 (unsigned)dl.webMax);
   // lo stesso riepilogo anche nella pagina web, per chi non ha il monitor seriale
-  char b[220];
+  char b[280];
   snprintf(b, sizeof b, "Download %s: %u KB in %.1f s (%u KB/s)%s%s. Pause oltre 300 ms: %u, totale %.1f s, "
-           "la piu' lunga %.1f s; pagina web max %u ms; segnale %d dBm",
+           "la piu' lunga %.1f s; pagina web max %u ms; AP %s, segnale %d dBm",
            dl.name.c_str(), (unsigned)(dl.sent / 1024), ms / 1000.0f, ms ? (unsigned)(dl.sent / ms) : 0,
            why ? ", INTERROTTO: " : "", why ? why : "", (unsigned)dl.stalls, dl.stallMs / 1000.0f,
-           dl.maxStall / 1000.0f, (unsigned)dl.webMax, WiFi.RSSI());
+           dl.maxStall / 1000.0f, (unsigned)dl.webMax, WiFi.BSSIDstr().c_str(), WiFi.RSSI());
   lastMsg = b;
   dl.file.close();
   dl.client.stop();
@@ -1629,6 +1675,8 @@ static void handleUploadData() {
         }
         scanFiles();
         Serial.println(upErr.length() ? lastMsg : "Upload: " + lastMsg);
+        Serial.printf("Upload: AP %s canale %d, segnale %d dBm, heap minimo %u\n", WiFi.BSSIDstr().c_str(),
+                      (int)WiFi.channel(), WiFi.RSSI(), (unsigned)ESP.getMinFreeHeap());
 #else
         copyName = upName;
         copySize = upBytes;
@@ -1838,6 +1886,23 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("\nPocketTape");
+  {   // motivo dell'ultimo riavvio: distingue accensione, reset, crash e cali di alimentazione
+    const char* r;
+    switch (esp_reset_reason()) {
+      case ESP_RST_POWERON:   r = "accensione"; break;
+      case ESP_RST_EXT:       r = "pin di reset"; break;
+      case ESP_RST_SW:        r = "riavvio software"; break;
+      case ESP_RST_PANIC:     r = "crash (panic)"; break;
+      case ESP_RST_INT_WDT:   r = "watchdog interrupt"; break;
+      case ESP_RST_TASK_WDT:  r = "watchdog task"; break;
+      case ESP_RST_WDT:       r = "watchdog"; break;
+      case ESP_RST_DEEPSLEEP: r = "uscita da deep sleep"; break;
+      case ESP_RST_BROWNOUT:  r = "calo di alimentazione (brownout)"; break;
+      case ESP_RST_USB:       r = "reset dalla USB"; break;
+      default:                r = "altro"; break;
+    }
+    Serial.printf("Avvio: motivo del riavvio %s (%d)\n", r, (int)esp_reset_reason());
+  }
   lcd::preinit(PIN_LCD_SCE);  // display deselezionato prima di usare la SD sullo stesso bus
 
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
