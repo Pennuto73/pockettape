@@ -201,6 +201,7 @@ static void uiSetNote(const String& n);
 static void setPage(int p);
 static void scanFiles();
 static void updateRecInfo();
+static void sdUpdateSpace();
 static void uiBusy(const char* line1, const String& line2);
 
 static uint8_t ioBuf[2048];
@@ -427,10 +428,12 @@ static void wifiSetup(int attempts) {
       else WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS);
       wifiTxConnect();
       if (best)
-        Serial.printf("Connessione a %s, AP %s canale %ld (%ld dBm) (tentativo %d)", WIFI_STA_SSID,
-                      bssidText(bssid).c_str(), (long)ch, (long)rssi, tries);
+        Serial.printf("Connessione a %s, AP %s canale %ld (%ld dBm), potenza %.2f dBm (tentativo %d)",
+                      WIFI_STA_SSID, bssidText(bssid).c_str(), (long)ch, (long)rssi, WiFi.getTxPower() / 4.0f,
+                      tries);
       else
-        Serial.printf("Connessione a %s (tentativo %d)", WIFI_STA_SSID, tries);
+        Serial.printf("Connessione a %s, potenza %.2f dBm (tentativo %d)", WIFI_STA_SSID,
+                      WiFi.getTxPower() / 4.0f, tries);
       uint32_t t0 = millis();
       while (WiFi.status() != WL_CONNECTED && !staFailed && millis() - t0 < 10000 &&
              (int32_t)(deadline - millis()) > 0) {
@@ -1025,6 +1028,7 @@ static void scanFiles() {
   if (found >= 0) selectIndex(found);
   else if (!fileList.empty()) selectIndex(0);
   else { selIdx = -1; selDur = -1; }
+  sdUpdateSpace();   // dopo ogni scrittura o cancellazione (legge tutta la FAT: ~180 ms)
   updateRecInfo();   // prossimo nome di registrazione e spazio libero
   uiDirty = true;
 }
@@ -1036,7 +1040,6 @@ static String nextRecName();
 static void updateRecInfo() {
   if (!sdOk) { recNextName = ""; sdFreeMB = 0; return; }
   recNextName = nextRecName();
-  sdUpdateSpace();
   sdFreeMB = (uint32_t)(sdFreeBytes >> 20);
   uiDirty = true;
 }
