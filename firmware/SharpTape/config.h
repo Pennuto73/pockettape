@@ -13,7 +13,9 @@
 #define PIN_TAPE_OUT    10   // -> OUT della scheda nastro (Sharp pin 6 XIN    / TI-74 pin 3 D0)
 #define TAPE_OUT_INVERTED 1  // 1 = uscita con NPN open-collector (scheda comune); 0 = collegamento diretto
 
-// Scheda microSD (SPI)
+// Scheda microSD (SPI), libreria SdFat (Gestore librerie: "SdFat" di Bill Greiman).
+// Il CRC dei trasferimenti si attiva con build_opt.h nella cartella dello sketch
+// (-DUSE_SD_CRC=2); all'avvio il log dice "CRC attivo".
 #define PIN_SD_SCK      4
 #define PIN_SD_MISO     5
 #define PIN_SD_MOSI     6
@@ -22,7 +24,7 @@
 //#define SD_SPI_HZ       10000000   
 //#define SD_SPI_HZ       4000000
 #define SD_BOOT_LONG_TEST 0
-#define UPLOAD_DIRECT   1        // 1 = caricamento web scritto direttamente su SD; 0 = tramite memoria interna
+#define SD_SOFT_EDGES   1        // 1 = fronti lenti su SCK/MOSI/CS; con errori CRC provare 0 (o 10 MHz)
 
 // Pulsanti opzionali (verso GND, pull-up interno). -1 per disabilitare.
 // Disattivati: i comandi arrivano dal joystick (vedi sotto).
@@ -64,11 +66,14 @@
 #define AP_SSID         "PocketTape"
 #define AP_PASS         "sharp1261"      // almeno 8 caratteri
 #define MDNS_NAME       "pockettape"     // http://pockettape.local
-// Potenza di trasmissione Wi-Fi. Download misurati (stesso file, stessa posizione) molto
-// variabili: 15 dBm da 6 a 346 KB/s in giorni diversi, 11 dBm con cadute (MISSING_ACKS),
-// 19,5 dBm con il download non bloccante 107-169 KB/s, stabile. Il limite e' l'antenna del
-// Super Mini. Valori: WIFI_POWER_19_5dBm, 17dBm, 15dBm, 13dBm, 11dBm
-#define WIFI_TX_POWER   WIFI_POWER_19_5dBm
+// Potenza di trasmissione Wi-Fi in due fasi (vedi docs/ESP32C3_LEZIONI.md):
+// - durante la connessione bassa: a piena potenza il SuperMini spesso non si autentica
+//   (motivo 2, AUTH_EXPIRE);
+// - da connessi alta: piu' bassa l'AP perde i pacchetti (MISSING_ACKS, pause TCP).
+// Valori: WIFI_POWER_19_5dBm, 17dBm, 15dBm, 13dBm, 11dBm, 8_5dBm
+#define WIFI_TX_POWER          WIFI_POWER_19_5dBm   // da connessi (e access point di riserva)
+#define WIFI_TX_POWER_CONNECT  WIFI_POWER_8_5dBm    // durante la connessione
+#define WIFI_RX_BUFFERS 16      // buffer di ricezione Wi-Fi (core: 32); 0 = valore del core
 #define WIFI_NO_11N     0       // 1 = solo 802.11b/g (prova contro i blocchi del flusso dati)
 
 // ---------------------------------------------------------------------------

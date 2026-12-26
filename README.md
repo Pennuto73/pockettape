@@ -40,7 +40,8 @@ firmware/SharpTape/   sketch Arduino per ESP32-C3
   webpage.h           pagina web
   lcd.cpp/.h          driver del display Nokia 5110 (PCD8544)
   font5x7.h           caratteri del display
-  partitions.csv      suddivisione della flash (2,4 MB per i caricamenti via web)
+  partitions.csv      suddivisione della flash
+  build_opt.h         attiva il CRC della SD (-DUSE_SD_CRC=2) per tutte le librerie
 hardware/COLLEGAMENTI.md   schema, pinout, componenti
 hardware/pinout/           pinout ESP32-C3, SD, display, joystick (PDF, PNG, testo)
 hardware/schema-nastro/    schema illustrato della scheda nastro (PDF, PNG, SVG)
@@ -55,12 +56,14 @@ docs/ESP32C3_LEZIONI.md    cosa abbiamo imparato su SD, WiFi e display (da RunCP
 
 ## Compilazione e caricamento
 
-1. Arduino IDE 2.x → *Gestore schede* → installa **esp32 di Espressif** (versione 3.x; va bene anche la 2.0.x).
+1. Arduino IDE 2.x → *Gestore schede* → installa **esp32 di Espressif** (versione 3.x).
+   *Gestore librerie* → installa **SdFat** di Bill Greiman (2.3.0; va bene anche "SdFat - Adafruit Fork").
 2. Scheda: **ESP32C3 Dev Module**. Per vedere i messaggi sulla seriale del Super Mini imposta
    *USB CDC On Boot: Enabled*.
 3. Apri `firmware/SharpTape/SharpTape.ino`, controlla `config.h` e carica.
-   Non servono librerie esterne. Il file `partitions.csv` nella cartella dello sketch viene usato
-   automaticamente al posto dello schema di partizione scelto nel menu: non va spostato né rinominato.
+   I file `partitions.csv` e `build_opt.h` nella cartella dello sketch vengono usati
+   automaticamente: non vanno spostati né rinominati. All'avvio il monitor seriale deve dire
+   "CRC attivo" nella riga della SD.
 
 Con arduino-cli:
 
@@ -104,13 +107,11 @@ Fonti: manuale del PC-1260/1261 (CSAVE, CLOAD, CLOAD?); *TI-74 Programming Refer
 
 ### Caricare file dalla pagina web
 
-Con `UPLOAD_DIRECT 1` (impostazione attuale) il file caricato dalla pagina web viene scritto
-direttamente sulla SD, a Wi-Fi acceso: il firmware scrive un settore alla volta, evitando l'errore
-del driver SD di Arduino-ESP32 che rendeva inaffidabili le scritture.
-
-Con `UPLOAD_DIRECT 0` il file passa prima dalla **memoria interna** dell'ESP32 (massimo circa
-2,4 MB) e viene copiato sulla SD a Wi-Fi spento; la pagina aspetta da sola che il dispositivo torni
-raggiungibile.
+Il file caricato dalla pagina web viene scritto direttamente sulla SD, con il Wi-Fi acceso, tramite
+la libreria **SdFat** (la libreria `SD` del core aveva un errore nelle scritture di più settori).
+Con il CRC attivo, un errore di trasmissione sul bus della SD compare nel log come
+"SD: errore 0x..": il contatore degli errori è anche nello stato della pagina web (`sdErr`).
+Il limite di dimensione è lo spazio libero sulla SD.
 
 ### Scaricare file dalla pagina web
 

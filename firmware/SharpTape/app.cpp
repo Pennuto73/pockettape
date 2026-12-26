@@ -4,8 +4,7 @@
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <SPI.h>
-#include <SD.h>
-#include <LittleFS.h>
+#include <SdFat.h>
 #include <Preferences.h>
 #include <vector>
 #include <algorithm>
@@ -58,16 +57,19 @@
 #define WIFI_NO_11N 0          // 1 = rete di casa solo in 802.11b/g (prova contro i blocchi del flusso)
 #endif
 #ifndef WIFI_TX_POWER
-#define WIFI_TX_POWER WIFI_POWER_19_5dBm
+#define WIFI_TX_POWER WIFI_POWER_19_5dBm        // potenza da connessi
+#endif
+#ifndef WIFI_TX_POWER_CONNECT
+#define WIFI_TX_POWER_CONNECT WIFI_POWER_8_5dBm // potenza durante la connessione (autenticazione)
+#endif
+#ifndef WIFI_RX_BUFFERS
+#define WIFI_RX_BUFFERS 16     // buffer di ricezione Wi-Fi (il core ne usa 32); 0 = valore del core
 #endif
 #ifndef TAPE_OUT_INVERTED
 #define TAPE_OUT_INVERTED 0   // 1 = uscita nastro attraverso un NPN open-collector (scheda comune)
 #endif
 #ifndef SD_BOOT_LONG_TEST
 #define SD_BOOT_LONG_TEST 0
-#endif
-#ifndef UPLOAD_DIRECT
-#define UPLOAD_DIRECT 0   // 1 = caricamento web scritto direttamente su SD
 #endif
 // Display Nokia 5110 e pulsanti SU/GIU' (se config.h non li definisce)
 #ifndef PIN_LCD_SCE
@@ -183,7 +185,7 @@ static String lastMsg = "Pronto";
 static String selectedFile;
 
 // File corrente
-static File curFile;
+static File32 curFile;
 static String curName;
 static WavInfo curWav;
 static uint32_t playBytesLeft = 0;
@@ -192,13 +194,6 @@ static bool prerollDone = false;
 static uint32_t opStartMs = 0;
 static WavSlicer slicer(SLICER_HYSTERESIS);
 
-// Caricamento via web (vedi handleUploadData / copyStagedToSd)
-static const char* STAGE_PATH = "/upload.tmp";
-static bool flashOk = false;
-static bool copyPending = false;
-static String copyName;
-static uint32_t copySize = 0;
-static uint32_t flashFree();
 static uint32_t uploadMax();
 
 // Display (definite piu' avanti)
@@ -270,9 +265,37 @@ static void updateLed() {
 // ---------------------------------------------------------------------------
 // Wi-Fi
 // ---------------------------------------------------------------------------
-static void wifiApplyTxPower() {
+// Potenza in due fasi: il SuperMini a piena potenza spesso non riesce ad autenticarsi
+// (motivo 2, AUTH_EXPIRE), mentre da connesso a potenza bassa l'AP perde i pacchetti
+// (MISSING_ACKS). Quindi: bassa per collegarsi, alta appena connesso, di nuovo bassa a ogni
+// disconnessione (il driver puo' ricollegarsi da solo).
+static void wifiTxConnect() { WiFi.setTxPower(WIFI_TX_POWER_CONNECT); }
+static void wifiTxConnected() { WiFi.setTxPower(WIFI_TX_POWER); }
+static void wifiApplyTxPower() {   // access point di riserva: piena potenza
   WiFi.setTxPower(WIFI_TX_POWER);
   Serial.printf("Wi-Fi: potenza di trasmissione %.2f dBm\n", WiFi.getTxPower() / 4.0f);
+}
+
+// Buffer di ricezione: lwIP tiene ogni pacchetto ricevuto (circa 2,3 KB) finche' il programma
+// non lo legge; con 32 buffer una raffica durante un caricamento puo' occupare circa 74 KB di
+// memoria. Si inizializza il Wi-Fi prima del core con meno buffer (solo ESP-IDF 5.x, core 3.x:
+// il secondo esp_wifi_init() del core restituisce ESP_OK e tiene questa configurazione).
+static void wifiRxBuffers(int n) {
+#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
+  if (n <= 0) return;
+  if (WiFiGenericClass::useStaticBuffers() || !Network.begin()) return;
+  wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+  cfg.static_tx_buf_num = 0;
+  cfg.dynamic_tx_buf_num = 32;
+  cfg.tx_buf_type = 1;
+  cfg.cache_tx_buf_num = 4;
+  cfg.static_rx_buf_num = 4;
+  cfg.dynamic_rx_buf_num = n;
+  esp_err_t e = esp_wifi_init(&cfg);
+  Serial.printf("Wi-Fi: %d buffer di ricezione (%s)\n", n, e == ESP_OK ? "ok" : esp_err_to_name(e));
+#else
+  (void)n;
+#endif
 }
 
 // force = true: spegne il Wi-Fi anche se l'impostazione "spegni durante PLAY/REC" e' disattivata
@@ -303,7 +326,12 @@ static uint32_t lastStaRetry = 0;
 static volatile bool staFailed = false;   // il tentativo in corso e' fallito (evento del driver)
 
 static void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+    WiFi.setSleep(false);
+    wifiTxConnected();
+  }
   if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    wifiTxConnect();
     staFailed = true;
     uint8_t r = info.wifi_sta_disconnected.reason;
     Serial.printf("Wi-Fi: rete di casa non collegata, motivo %u (%s), segnale %d dBm\n", r,
@@ -358,6 +386,7 @@ static String bssidText(const uint8_t* b) {
 static void wifiSetup(int attempts) {
   static bool eventsRegistered = false;
   if (!eventsRegistered) {
+    wifiRxBuffers(WIFI_RX_BUFFERS);   // prima di qualsiasi WiFi.mode()
     WiFi.onEvent(onWifiEvent);
     eventsRegistered = true;
   }
@@ -393,9 +422,10 @@ static void wifiSetup(int attempts) {
       int32_t ch = 0, rssi = -127;
       bool best = staFindBest(bssid, ch, rssi);
       staFailed = false;
+      wifiTxConnect();   // prima e dopo begin(): il driver e' gia' avviato e begin() trasmette subito
       if (best) WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS, ch, bssid);
       else WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS);
-      wifiApplyTxPower();
+      wifiTxConnect();
       if (best)
         Serial.printf("Connessione a %s, AP %s canale %ld (%ld dBm) (tentativo %d)", WIFI_STA_SSID,
                       bssidText(bssid).c_str(), (long)ch, (long)rssi, tries);
@@ -411,7 +441,10 @@ static void wifiSetup(int attempts) {
       connected = WiFi.status() == WL_CONNECTED;
       if (!connected && staFailed) delay(500);   // breve pausa prima del tentativo successivo
     }
-    if (connected) WiFi.setAutoReconnect(true);   // collegato: se cade, il driver si ricollega
+    if (connected) {
+      wifiTxConnected();
+      WiFi.setAutoReconnect(true);   // collegato: se cade, il driver si ricollega
+    }
   }
   if (connected) {
     apFallback = false;
@@ -453,139 +486,139 @@ static void wifiRetryService() {
 }
 
 // ---------------------------------------------------------------------------
-// SD
+// SD con SdFat (non la libreria SD del core)
+// - SHARED_SPI: SdFat rilascia il bus (CS alto, endTransaction) dopo ogni operazione,
+//   cosi' il display puo' usarlo;
+// - CRC sui trasferimenti se build_opt.h (cartella dello sketch) contiene -DUSE_SD_CRC=2:
+//   un bit disturbato sui fili diventa un errore nel log invece di un dato o di un
+//   settore scritto nel posto sbagliato;
+// - FILE_READ/FILE_WRITE di FS.h (incluso da WebServer.h) non valgono per SdFat: flag O_*.
+// La libreria SD del core aveva un errore nelle scritture di piu' settori (per questo si
+// scriveva un settore alla volta e i caricamenti passavano dalla memoria interna).
 // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// Scrittura sulla SD un settore (512 byte) alla volta.
-// Il driver SD di Arduino-ESP32 (sd_diskio.cpp), nelle scritture di piu' settori
-// insieme, dopo il comando di stop interroga subito la scheda senza attendere
-// che abbia iniziato a lavorare: a seconda dei tempi (Wi-Fi, interruzioni,
-// frequenza SPI) la scheda non risponde ("no token received") o risponde in modo
-// errato ("token error [13]") e la scrittura fallisce. Con un settore alla volta
-// il driver usa il percorso che attende correttamente.
-// ---------------------------------------------------------------------------
-static const size_t SD_CHUNK = 512;
+static SdFat32 sd;
+static uint32_t sdErrCount = 0;
+static uint64_t sdFreeBytes = 0, sdTotalBytes = 0;
 
-static File sdOpenWrite(const String& path) {
-  File f = SD.open(path, FILE_WRITE);
-  if (f) f.setBufferSize(SD_CHUNK);   // il buffer non deve accumulare piu' settori
-  return f;
+// Il fork Adafruit di SdFat chiama sdError() quello che SdFat originale chiama error()
+template <class C> static auto sdErrorClear(C* c, int) -> decltype(c->sdError(0), void()) { c->sdError(0); }
+template <class C> static auto sdErrorClear(C* c, long) -> decltype(c->error(0), void()) { c->error(0); }
+
+// Errori della scheda: SdFat tiene l'ultimo codice finche' non lo si azzera
+static void sdCheckError(const char* where) {
+  if (!sdOk) return;
+  uint8_t code = sd.card()->errorCode();
+  if (!code) return;
+  sdErrCount++;
+  Serial.printf("SD: errore 0x%02X (dato 0x%02X) durante %s, errori in totale %u: ", code,
+                sd.card()->errorData(), where, (unsigned)sdErrCount);
+  printSdErrorText(&Serial, code);
+  Serial.println();
+  sdErrorClear(sd.card(), 0);
 }
 
-static size_t sdWrite(File& f, const uint8_t* data, size_t len) {
-  size_t done = 0;
-  while (done < len) {
-    size_t k = len - done;
-    if (k > SD_CHUNK) k = SD_CHUNK;
-    tape::setActivity(1);
-    size_t w = f.write(data + done, k);
-    tape::setActivity(0);
-    done += w;
-    if (w != k) break;
-  }
-  return done;
+static File32 sdOpenRead(const String& path) { return sd.open(path.c_str(), O_RDONLY); }
+static File32 sdOpenWrite(const String& path) { return sd.open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC); }
+
+static size_t sdWrite(File32& f, const uint8_t* data, size_t len) {
+  tape::setActivity(1);
+  size_t w = f.write(data, len);
+  tape::setActivity(0);
+  return w;
+}
+
+static String sdName(File32& f) {
+  char n[100];
+  if (!f.getName(n, sizeof n)) return String();
+  return String(n);
+}
+
+// Spazio totale e libero (contare i cluster liberi legge tutta la FAT: si fa solo quando serve)
+static void sdUpdateSpace() {
+  if (!sdOk) { sdFreeBytes = sdTotalBytes = 0; return; }
+  uint64_t bpc = sd.vol()->bytesPerCluster();
+  sdTotalBytes = (uint64_t)sd.vol()->clusterCount() * bpc;
+  int32_t fc = sd.vol()->freeClusterCount();
+  sdFreeBytes = fc > 0 ? (uint64_t)fc * bpc : 0;
 }
 
 // Diagnostica: tipo di scheda, spazio, prova di scrittura/rilettura/cancellazione.
-// Il risultato compare sul monitor seriale.
 static void sdReport() {
   const char* t;
-  switch (SD.cardType()) {
-    case CARD_NONE: t = "nessuna"; break;
-    case CARD_MMC:  t = "MMC"; break;
-    case CARD_SD:   t = "SDSC (fino a 2 GB)"; break;
-    case CARD_SDHC: t = "SDHC/SDXC"; break;
-    default:        t = "sconosciuto"; break;
+  switch (sd.card()->type()) {
+    case SD_CARD_TYPE_SD1:  t = "SD1"; break;
+    case SD_CARD_TYPE_SD2:  t = "SD2 (fino a 2 GB)"; break;
+    case SD_CARD_TYPE_SDHC: t = "SDHC/SDXC"; break;
+    default:                t = "sconosciuto"; break;
   }
-  Serial.printf("SD: tipo %s, scheda %llu MB, filesystem %llu MB, usati %llu MB, SPI %u Hz\n", t,
-                (unsigned long long)(SD.cardSize() >> 20), (unsigned long long)(SD.totalBytes() >> 20),
-                (unsigned long long)(SD.usedBytes() >> 20), (unsigned)SD_SPI_HZ);
+  sdUpdateSpace();
+  Serial.printf("SD: tipo %s, scheda %llu MB, FAT%d, filesystem %llu MB, liberi %llu MB, SPI %u Hz, CRC %s\n", t,
+                (unsigned long long)(((uint64_t)sd.card()->sectorCount() * 512) >> 20), (int)sd.fatType(),
+                (unsigned long long)(sdTotalBytes >> 20), (unsigned long long)(sdFreeBytes >> 20),
+                (unsigned)SD_SPI_HZ, USE_SD_CRC ? "attivo" : "SPENTO (manca build_opt.h)");
 
   const char* path = "/_sdtest.tmp";
   static uint8_t buf[512];
   for (size_t i = 0; i < sizeof buf; i++) buf[i] = (uint8_t)(i * 7 + 3);
-
-  errno = 0;
-  File f = sdOpenWrite(path);
+  File32 f = sdOpenWrite(path);
   if (!f) {
-    Serial.printf("SD test: creazione file FALLITA (errno %d: %s)\n", errno, strerror(errno));
+    Serial.println("SD test: creazione file FALLITA");
+    sdCheckError("prova di scrittura");
     return;
   }
   size_t tot = 0;
-  for (int k = 0; k < 8; k++) {
-    errno = 0;
-    size_t w = f.write(buf, sizeof buf);
-    tot += w;
-    if (w != sizeof buf) {
-      Serial.printf("SD test: scrittura FALLITA al blocco %d: scritti %u di %u byte (errno %d: %s)\n",
-                    k, (unsigned)w, (unsigned)sizeof buf, errno, strerror(errno));
-      break;
-    }
-  }
+  for (int k = 0; k < 8; k++) tot += f.write(buf, sizeof buf);
   f.close();
-
-  f = SD.open(path, FILE_READ);
-  if (!f) {
-    Serial.printf("SD test: riapertura FALLITA (errno %d: %s)\n", errno, strerror(errno));
-  } else {
-    size_t size = f.size(), bad = 0, got = 0;
+  size_t size = 0, bad = 0, got = 0;
+  f = sdOpenRead(path);
+  if (f) {
+    size = f.size();
     uint8_t rb[512];
-    while (true) {
-      size_t r = f.read(rb, sizeof rb);
-      if (r == 0) break;
-      for (size_t i = 0; i < r; i++) if (rb[i] != buf[(got + i) % sizeof buf]) bad++;
+    int r;
+    while ((r = f.read(rb, sizeof rb)) > 0) {
+      for (int i = 0; i < r; i++) if (rb[i] != buf[(got + i) % sizeof buf]) bad++;
       got += r;
     }
     f.close();
-    if (tot == 4096 && size == 4096 && got == 4096 && bad == 0)
-      Serial.println("SD test: scrittura e rilettura OK (4096 byte)");
-    else
-      Serial.printf("SD test: ERRORE scritti %u, dimensione %u, letti %u, byte diversi %u\n",
-                    (unsigned)tot, (unsigned)size, (unsigned)got, (unsigned)bad);
   }
-  errno = 0;
-  bool rm = SD.remove(path);
-  Serial.printf("SD test: cancellazione %s\n", rm ? "OK" : "FALLITA");
+  if (tot == 4096 && size == 4096 && got == 4096 && bad == 0)
+    Serial.println("SD test: scrittura e rilettura OK (4096 byte)");
+  else
+    Serial.printf("SD test: ERRORE scritti %u, dimensione %u, letti %u, byte diversi %u\n", (unsigned)tot,
+                  (unsigned)size, (unsigned)got, (unsigned)bad);
+  Serial.printf("SD test: cancellazione %s\n", sd.remove(path) ? "OK" : "FALLITA");
+  sdCheckError("prova di scrittura");
 }
 
-// Prova di scrittura lunga: scrive "bytes" byte in blocchi da 512, li rilegge e
-// confronta. Stampa dove si ferma in caso di errore e la velocita' ottenuta.
+// Prova di scrittura lunga: scrive "bytes" byte in blocchi da 512, li rilegge e confronta.
 __attribute__((unused)) static void sdLongTest(uint32_t bytes, const char* label) {
   const char* path = "/_sdlong.tmp";
   static uint8_t buf[512];
   Serial.printf("SD prova lunga (%s): scrittura di %u KB...\n", label, (unsigned)(bytes / 1024));
-  errno = 0;
-  File f = sdOpenWrite(path);
-  if (!f) {
-    Serial.printf("SD prova lunga (%s): creazione FALLITA (errno %d: %s)\n", label, errno, strerror(errno));
-    return;
-  }
+  File32 f = sdOpenWrite(path);
+  if (!f) { Serial.printf("SD prova lunga (%s): creazione FALLITA\n", label); sdCheckError("prova lunga"); return; }
   uint32_t t0 = millis(), written = 0;
   bool ok = true;
   while (written < bytes) {
     for (size_t i = 0; i < sizeof buf; i++) buf[i] = (uint8_t)((written + i) * 31 + 7);
-    errno = 0;
-    size_t w = f.write(buf, sizeof buf);
-    if (w != sizeof buf) {
-      int e = errno;
-      Serial.printf("SD prova lunga (%s): scrittura FALLITA dopo %u byte (errno %d: %s)\n", label,
-                    (unsigned)written, e, strerror(e));
+    if (f.write(buf, sizeof buf) != sizeof buf) {
+      Serial.printf("SD prova lunga (%s): scrittura FALLITA dopo %u byte\n", label, (unsigned)written);
       ok = false;
       break;
     }
-    written += w;
+    written += sizeof buf;
   }
   f.close();
   uint32_t dt = millis() - t0;
   if (ok) {
     Serial.printf("SD prova lunga (%s): scritti %u byte in %u ms (%u KB/s)\n", label, (unsigned)written,
                   (unsigned)dt, (unsigned)(dt ? written / dt : 0));
-    f = SD.open(path, FILE_READ);
+    f = sdOpenRead(path);
     uint32_t got = 0, bad = 0;
     if (f) {
-      size_t r;
+      int r;
       while ((r = f.read(buf, sizeof buf)) > 0) {
-        for (size_t i = 0; i < r; i++) if (buf[i] != (uint8_t)((got + i) * 31 + 7)) bad++;
+        for (int i = 0; i < r; i++) if (buf[i] != (uint8_t)((got + i) * 31 + 7)) bad++;
         got += r;
       }
       f.close();
@@ -593,11 +626,11 @@ __attribute__((unused)) static void sdLongTest(uint32_t bytes, const char* label
     Serial.printf("SD prova lunga (%s): riletti %u byte, diversi %u -> %s\n", label, (unsigned)got,
                   (unsigned)bad, (got == written && bad == 0) ? "OK" : "ERRORE");
   }
-  SD.remove(path);
+  sd.remove(path);
+  sdCheckError("prova lunga");
 }
 
-// Segnali SPI piu' "morbidi": fronti lenti su SCK/MOSI/CS (meno oscillazioni su
-// fili lunghi) e pull-up su MISO (la SD lascia la linea flottante prima di rispondere).
+// Segnali SPI piu' "morbidi": fronti lenti su SCK/MOSI/CS e pull-up su MISO.
 static void sdTunePins() {
 #if SD_SOFT_EDGES
   gpio_set_drive_capability((gpio_num_t)PIN_SD_SCK, GPIO_DRIVE_CAP_0);
@@ -612,12 +645,20 @@ static void sdTunePins() {
 static bool sdSetup() {
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdTunePins();
-  sdOk = SD.begin(PIN_SD_CS, SPI, SD_SPI_HZ);
-  sdTunePins();   // SD.begin riconfigura il pin CS: riapplica
-  Serial.printf("SD: fronti morbidi %s, pull-up MISO %s\n", SD_SOFT_EDGES ? "si" : "no",
+  sdOk = sd.begin(SdSpiConfig(PIN_SD_CS, SHARED_SPI | USER_SPI_BEGIN, SD_SPI_HZ, &SPI));
+  sdTunePins();   // la libreria riconfigura il pin CS: riapplica
+  Serial.printf("SD: SdFat, fronti morbidi %s, pull-up MISO %s\n", SD_SOFT_EDGES ? "si" : "no",
                 SD_MISO_PULLUP ? "si" : "no");
-  Serial.println(sdOk ? "SD pronta" : "SD non trovata");
-  if (sdOk) sdReport();
+  if (sdOk) {
+    Serial.println("SD pronta");
+    sdReport();
+  } else {
+    uint8_t code = sd.card()->errorCode();
+    Serial.printf("SD non trovata: errore 0x%02X (dato 0x%02X): ", code, sd.card()->errorData());
+    printSdErrorText(&Serial, code);
+    Serial.println();
+    sdErrorClear(sd.card(), 0);
+  }
   return sdOk;
 }
 
@@ -625,22 +666,22 @@ static String nextRecName() {
   char n[20];
   for (int i = 1; i < 10000; i++) {
     snprintf(n, sizeof n, "/REC_%04d.WAV", i);
-    if (!SD.exists(n)) return String(n + 1);
+    if (!sd.exists(n)) return String(n + 1);
   }
   return String("REC_9999.WAV");
 }
 
 static String firstWav() {
-  File root = SD.open("/");
+  File32 root = sd.open("/", O_RDONLY);
   if (!root) return String();
   String best;
-  for (File f = root.openNextFile(); f; f = root.openNextFile()) {
-    String n = f.name();
-    int p = n.lastIndexOf('/');
-    if (p >= 0) n = n.substring(p + 1);
-    if (!f.isDirectory() && isWavName(n) && (best.length() == 0 || n < best)) best = n;
+  File32 f;
+  while (f.openNext(&root, O_RDONLY)) {
+    String n = sdName(f);
+    if (!f.isDir() && isWavName(n) && n[0] != '.' && (best.length() == 0 || n < best)) best = n;
     f.close();
   }
+  root.close();
   return best;
 }
 
@@ -675,7 +716,7 @@ static bool playFillOnce() {
 static struct {
   bool active = false;
   NetworkClient client;
-  File file;
+  File32 file;
   String name;
   size_t size = 0, sent = 0, bufLen = 0, bufOff = 0;
   uint32_t t0 = 0, lastProgress = 0, tRead = 0;
@@ -689,7 +730,7 @@ static bool startPlay(const String& name) {
   if (!sdOk) { lastMsg = "Errore: SD non disponibile"; return false; }
   dlAbort("avvio di PLAY");
   if (!validExistingName(name)) { lastMsg = "Errore: nome file non valido"; return false; }
-  curFile = SD.open("/" + name, FILE_READ);
+  curFile = sdOpenRead("/" + name);
   if (!curFile) { lastMsg = "Errore: impossibile aprire " + name; return false; }
   if (!wavParse(curFile, curWav)) {
     curFile.close();
@@ -770,7 +811,7 @@ static bool startRec() {
   wifiSuspend();
   if (!tape::startRecord(REC_SAMPLE_RATE)) {
     curFile.close();
-    SD.remove("/" + curName);
+    sd.remove(("/" + curName).c_str());
     wifiResume();
     lastMsg = "Errore: timer non disponibile";
     return false;
@@ -811,7 +852,7 @@ static void finishRec(bool userStop) {
   tape::Stats st = tape::stats();
   if (!st.started) {
     curFile.close();
-    SD.remove("/" + curName);
+    sd.remove(("/" + curName).c_str());
     state = State::Idle;
     wifiResume();
     lastMsg = userStop ? "Registrazione annullata (nessun segnale)"
@@ -932,7 +973,7 @@ static void uiSetNote(const String& n) {
 static void updateSelInfo() {
   selDur = -1;
   if (selIdx < 0 || selIdx >= (int)fileList.size() || state != State::Idle || !sdOk) return;
-  File f = SD.open("/" + fileList[selIdx], FILE_READ);
+  File32 f = sdOpenRead("/" + fileList[selIdx]);
   WavInfo w;
   if (f && wavParse(f, w)) selDur = w.dataSize / (float)(w.blockAlign * w.sampleRate);
   if (f) f.close();
@@ -951,13 +992,12 @@ static void selectIndex(int i) {
 static void scanFiles() {
   fileList.clear();
   if (sdOk) {
-    File root = SD.open("/");
+    File32 root = sd.open("/", O_RDONLY);
     if (root) {
-      for (File f = root.openNextFile(); f && fileList.size() < 300; f = root.openNextFile()) {
-        String n = f.name();
-        int p = n.lastIndexOf('/');
-        if (p >= 0) n = n.substring(p + 1);
-        if (!f.isDirectory() && isWavName(n) && n[0] != '.') fileList.push_back(n);
+      File32 f;
+      while (fileList.size() < 300 && f.openNext(&root, O_RDONLY)) {
+        String n = sdName(f);
+        if (!f.isDir() && isWavName(n) && n[0] != '.') fileList.push_back(n);
         f.close();
       }
       root.close();
@@ -985,8 +1025,8 @@ static String nextRecName();
 static void updateRecInfo() {
   if (!sdOk) { recNextName = ""; sdFreeMB = 0; return; }
   recNextName = nextRecName();
-  uint64_t total = SD.totalBytes(), used = SD.usedBytes();
-  sdFreeMB = total > used ? (uint32_t)((total - used) >> 20) : 0;
+  sdUpdateSpace();
+  sdFreeMB = (uint32_t)(sdFreeBytes >> 20);
   uiDirty = true;
 }
 
@@ -1344,7 +1384,8 @@ static void handleStatus() {
   j += ",\"wifiOff\":" + String(settings.wifiOff ? "true" : "false");
   j += ",\"invIn\":" + String(settings.invIn ? "true" : "false");
   j += ",\"invOut\":" + String(settings.invOut ? "true" : "false");
-  j += ",\"copying\":" + String(copyPending ? "true" : "false");
+  j += ",\"copying\":false";
+  j += ",\"sdErr\":" + String(sdErrCount);
   j += ",\"lcd\":" + String(lcd::ok() ? "true" : "false");
   j += ",\"lcdC\":" + String(settings.lcdContrast);
   j += ",\"lcdRot\":" + String(lcd::rotate180() ? "true" : "false");
@@ -1358,15 +1399,14 @@ static void handleStatus() {
 
 static void handleList() {
   if (!sdOk) { sendResult(false, "SD non disponibile"); return; }
-  File root = SD.open("/");
+  File32 root = sd.open("/", O_RDONLY);
   if (!root) { sendResult(false, "SD non leggibile"); return; }
   String j = "[";
   bool first = true;
-  for (File f = root.openNextFile(); f; f = root.openNextFile()) {
-    String n = f.name();
-    int p = n.lastIndexOf('/');
-    if (p >= 0) n = n.substring(p + 1);
-    if (!f.isDirectory() && isWavName(n) && n[0] != '.') {
+  File32 f;
+  while (f.openNext(&root, O_RDONLY)) {
+    String n = sdName(f);
+    if (!f.isDir() && isWavName(n) && n[0] != '.') {
       WavInfo w;
       float dur = -1;
       uint32_t rate = 0;
@@ -1381,6 +1421,7 @@ static void handleList() {
     }
     f.close();
   }
+  root.close();
   j += "]";
   sendJson(j);
 }
@@ -1388,7 +1429,7 @@ static void handleList() {
 static void handlePlay() {
   String n = server.arg("f");
   if (state != State::Idle) { sendResult(false, "Occupato: premi prima STOP"); return; }
-  if (!validExistingName(n) || !SD.exists("/" + n)) { sendResult(false, "File non trovato"); return; }
+  if (!validExistingName(n) || !sd.exists(("/" + n).c_str())) { sendResult(false, "File non trovato"); return; }
   pendingFile = n;
   pendingCmd = Cmd::Play;
   sendResult(true, "Avvio riproduzione di " + n);
@@ -1419,7 +1460,7 @@ static void handleDelete() {
   if (state != State::Idle) { sendResult(false, "Occupato"); return; }
   if (!validExistingName(n)) { sendResult(false, "Nome non valido"); return; }
   if (dl.active && dl.name == n) { sendResult(false, "Download in corso"); return; }
-  bool ok = SD.remove("/" + n);
+  bool ok = sd.remove(("/" + n).c_str());
   if (ok && selectedFile == n) { selectedFile = ""; prefs.putString("sel", ""); }
   if (ok) scanFiles();
   sendResult(ok, ok ? "Cancellato " + n : "Impossibile cancellare " + n);
@@ -1430,9 +1471,9 @@ static void handleRename() {
   String to = sanitizeName(server.arg("to"));
   if (state != State::Idle) { sendResult(false, "Occupato"); return; }
   if (!validExistingName(from) || to.length() == 0) { sendResult(false, "Nome non valido (serve .wav)"); return; }
-  if (SD.exists("/" + to)) { sendResult(false, "Esiste gia' " + to); return; }
+  if (sd.exists(("/" + to).c_str())) { sendResult(false, "Esiste gia' " + to); return; }
   if (dl.active && dl.name == from) { sendResult(false, "Download in corso"); return; }
-  bool ok = SD.rename("/" + from, "/" + to);
+  bool ok = sd.rename(("/" + from).c_str(), ("/" + to).c_str());
   if (ok) {
     if (selectedFile == from) selectedFile = to;
     scanFiles();
@@ -1516,15 +1557,14 @@ static void handleDownload() {
   if (!validExistingName(n)) { server.send(400, "text/plain", "nome non valido"); return; }
   if (state != State::Idle) { server.send(409, "text/plain", "nastro in uso: riprova alla fine"); return; }
   if (dl.active) { server.send(503, "text/plain", "un altro download e' in corso"); return; }
-  File f = SD.open("/" + n, FILE_READ);
-  if (!f) { server.send(404, "text/plain", "non trovato"); return; }
-  dl.size = f.size();
+  dl.file = sdOpenRead("/" + n);   // aperto direttamente: un File32 non si copia
+  if (!dl.file) { server.send(404, "text/plain", "non trovato"); return; }
+  dl.size = dl.file.size();
   server.setContentLength(dl.size);
   server.sendHeader("Content-Disposition", "attachment; filename=\"" + n + "\"");
   server.send(200, "audio/wav", "");
   dl.client = server.client();   // copia: il collegamento resta aperto dopo il gestore
   dl.client.setNoDelay(false);   // Nagle attivo (pacchetti pieni): misurato piu' veloce senza
-  dl.file = f;
   dl.name = n;
   dl.sent = dl.bufLen = dl.bufOff = 0;
   dl.t0 = dl.lastProgress = millis();
@@ -1534,32 +1574,19 @@ static void handleDownload() {
 }
 
 // ---------------------------------------------------------------------------
-// Caricamento via web: il file arriva nella flash interna (LittleFS) e viene
-// copiato sulla SD a Wi-Fi spento, perche' con il Wi-Fi attivo la scrittura
-// su SD non e' affidabile su questo hardware.
+// Caricamento via web: scritto direttamente sulla SD, con il Wi-Fi acceso (SdFat).
 // ---------------------------------------------------------------------------
 
-static File upFile;
+static File32 upFile;
 static String upName, upErr;
 static uint32_t upBytes = 0;
 
-static uint32_t flashFree() {
-  if (!flashOk) return 0;
-  size_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
-  size_t margin = 16 * 1024;  // spazio di servizio del filesystem
-  return (total > used + margin) ? (uint32_t)(total - used - margin) : 0;
-}
-
-// Spazio disponibile per un caricamento: SD (scrittura diretta) o memoria interna
+// Spazio disponibile per un caricamento (valore aggiornato dopo ogni scrittura o cancellazione)
 static uint32_t uploadMax() {
-#if UPLOAD_DIRECT
   if (!sdOk) return 0;
-  uint64_t total = SD.totalBytes(), used = SD.usedBytes(), margin = 64 * 1024;
-  uint64_t f = (total > used + margin) ? total - used - margin : 0;
+  uint64_t margin = 64 * 1024;
+  uint64_t f = sdFreeBytes > margin ? sdFreeBytes - margin : 0;
   return f > 0xFFFFFFFFULL ? 0xFFFFFFFFUL : (uint32_t)f;
-#else
-  return flashFree();
-#endif
 }
 
 static uint32_t upStartMs = 0;
@@ -1598,56 +1625,34 @@ static void handleUploadData() {
     upStartMs = millis();
     upTotal = 0;
     upName = sanitizeName(up.filename);
-    if (state != State::Idle || copyPending) upErr = "Occupato: riprova tra qualche secondo";
+    if (state != State::Idle) upErr = "Occupato: riprova tra qualche secondo";
     else if (!sdOk) upErr = "SD non disponibile";
-    else if (!UPLOAD_DIRECT && !flashOk) upErr = "Memoria interna non disponibile";
     else if (upName.length() == 0) upErr = "Sono accettati solo file .wav";
+    else if (dl.active && dl.name == upName) upErr = "Download in corso di questo file";
     else {
       int len = server.clientContentLength();
       upTotal = len > 0 ? (uint32_t)len : 0;
-#if !UPLOAD_DIRECT
-      LittleFS.remove(STAGE_PATH);
-#endif
       uint32_t freeB = uploadMax();
       if (len > 0 && (uint32_t)len > freeB + 1024) {
-        upErr = "File troppo grande: " + String(len / 1024) + " KB, massimo " + String(freeB / 1024) + " KB";
+        upErr = "File troppo grande: " + String(len / 1024) + " KB, liberi " + String(freeB / 1024) + " KB";
       } else {
-#if UPLOAD_DIRECT
-        errno = 0;
         upFile = sdOpenWrite("/" + upName);
-        if (!upFile) upErr = "Impossibile creare il file su SD (errno " + String(errno) + ": " + strerror(errno) + ")";
-#else
-        upFile = LittleFS.open(STAGE_PATH, "w");
-        if (!upFile) upErr = "Impossibile creare il file in memoria interna";
-#endif
+        if (!upFile) upErr = "Impossibile creare il file su SD";
       }
     }
     Serial.printf("Upload: inizio \"%s\" -> \"%s\": %s\n", up.filename.c_str(), upName.c_str(),
-                  upErr.length() ? upErr.c_str()
-                                 : (UPLOAD_DIRECT ? "scrittura diretta su SD" : "ricezione in memoria interna"));
-    if (upErr.length()) uiUploadEnd("Errore carica");
+                  upErr.length() ? upErr.c_str() : "scrittura diretta su SD");
+    if (upErr.length()) { sdCheckError("caricamento"); uiUploadEnd("Errore carica"); }
     else uiUpload(true);
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (upFile) {
-#if UPLOAD_DIRECT
-      errno = 0;
       size_t w = sdWrite(upFile, up.buf, up.currentSize);
-#else
-      size_t w = upFile.write(up.buf, up.currentSize);
-#endif
       if (w != up.currentSize) {
-#if UPLOAD_DIRECT
-        int e = errno;
-        upErr = "Scrittura su SD fallita dopo " + String(upBytes + w) + " byte (errno " + String(e) + ": " +
-                strerror(e) + ")";
+        upErr = "Scrittura su SD fallita dopo " + String(upBytes + w) + " byte";
         upFile.close();
-        SD.remove("/" + upName);
-#else
-        upErr = "Memoria interna piena dopo " + String(upBytes / 1024) + " KB";
-        upFile.close();
-        LittleFS.remove(STAGE_PATH);
-#endif
+        sd.remove(("/" + upName).c_str());
         Serial.printf("Upload: %s\n", upErr.c_str());
+        sdCheckError("caricamento");
         uiUploadEnd("Errore carica");
       } else {
         upBytes += w;
@@ -1658,42 +1663,32 @@ static void handleUploadData() {
     if (upFile) {
       upFile.close();
       if (upErr.length() == 0) {
-#if UPLOAD_DIRECT
-        File chk = SD.open("/" + upName, FILE_READ);
+        File32 chk = sdOpenRead("/" + upName);
         uint32_t sz = chk ? (uint32_t)chk.size() : 0;
         if (chk) chk.close();
         float secs = (millis() - upStartMs) / 1000.0f;
         if (sz != upBytes) {
           upErr = "Dimensione errata su SD: attesi " + String(upBytes) + " byte, trovati " + String(sz);
-          SD.remove("/" + upName);
+          sd.remove(("/" + upName).c_str());
           lastMsg = "Errore nel caricamento di " + upName + ": " + upErr;
           uiSetNote("Errore carica");
         } else {
-          lastMsg = "Caricato " + upName + " (" + String(upBytes / 1024) + " KB in " + String(secs, 1) +
-                    " s, scrittura diretta)";
+          lastMsg = "Caricato " + upName + " (" + String(upBytes / 1024) + " KB in " + String(secs, 1) + " s, " +
+                    String(secs > 0 ? (uint32_t)(upBytes / 1024 / secs) : 0) + " KB/s)";
           uiSetNote("Caricato");
         }
+        sdCheckError("caricamento");
         scanFiles();
         Serial.println(upErr.length() ? lastMsg : "Upload: " + lastMsg);
-        Serial.printf("Upload: AP %s canale %d, segnale %d dBm, heap minimo %u\n", WiFi.BSSIDstr().c_str(),
-                      (int)WiFi.channel(), WiFi.RSSI(), (unsigned)ESP.getMinFreeHeap());
-#else
-        copyName = upName;
-        copySize = upBytes;
-        copyPending = true;
-        Serial.printf("Upload: ricevuti %u byte di \"%s\", copia su SD in attesa\n", (unsigned)upBytes,
-                      upName.c_str());
-#endif
+        Serial.printf("Upload: AP %s canale %d, segnale %d dBm, heap minimo %u, errori SD %u\n",
+                      WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), WiFi.RSSI(), (unsigned)ESP.getMinFreeHeap(),
+                      (unsigned)sdErrCount);
       }
       setPage(PAGE_HOME);   // la nota (Caricato / Errore) e' gia' impostata sopra
     }
   } else if (up.status == UPLOAD_FILE_ABORTED) {
     if (upFile) upFile.close();
-#if UPLOAD_DIRECT
-    SD.remove("/" + upName);
-#else
-    LittleFS.remove(STAGE_PATH);
-#endif
+    sd.remove(("/" + upName).c_str());
     upErr = "Caricamento interrotto";
     Serial.printf("Upload: interrotto dopo %u byte\n", (unsigned)upBytes);
     uiUploadEnd("Interrotto");
@@ -1702,73 +1697,7 @@ static void handleUploadData() {
 
 static void handleUploadDone() {
   if (upErr.length()) { sendResult(false, upErr); return; }
-  String msg = UPLOAD_DIRECT ? lastMsg
-                             : "Ricevuto " + upName + ": copia su SD in corso, Wi-Fi sospeso per qualche secondo";
-  // "staged": la pagina deve attendere la copia su SD (Wi-Fi sospeso)
-  sendJson(String("{\"ok\":true,\"staged\":") + (UPLOAD_DIRECT ? "false" : "true") + ",\"msg\":\"" +
-           jsonEscape(msg) + "\"}");
-}
-
-// Copia il file ricevuto dalla flash interna alla SD, a Wi-Fi spento.
-static void copyStagedToSd() {
-  copyPending = false;
-  setLed(true);
-  uiBusy("Copia su SD", copyName);
-  wifiSuspend(true);
-  uint32_t t0 = millis();
-  bool ok = false;
-  String err;
-  for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
-    File src = LittleFS.open(STAGE_PATH, "r");
-    if (!src) { err = "file temporaneo mancante"; break; }
-    errno = 0;
-    File dst = sdOpenWrite("/" + copyName);
-    if (!dst) {
-      err = "creazione su SD fallita (errno " + String(errno) + ": " + strerror(errno) + ")";
-      src.close();
-      Serial.printf("Copia: tentativo %d, %s\n", attempt, err.c_str());
-      continue;
-    }
-    uint32_t done = 0;
-    bool wok = true;
-    while (true) {
-      size_t r = src.read(ioBuf, sizeof ioBuf);
-      if (r == 0) break;
-      errno = 0;
-      size_t w = sdWrite(dst, ioBuf, r);
-      if (w != r) {
-        err = "scrittura su SD fallita dopo " + String(done) + " byte (errno " + String(errno) + ": " +
-              strerror(errno) + ")";
-        wok = false;
-        break;
-      }
-      done += r;
-    }
-    src.close();
-    dst.close();
-    if (wok) {
-      File chk = SD.open("/" + copyName, FILE_READ);
-      uint32_t sz = chk ? (uint32_t)chk.size() : 0;
-      if (chk) chk.close();
-      if (done == copySize && sz == copySize) ok = true;
-      else err = "dimensione errata: attesi " + String(copySize) + " byte, su SD " + String(sz);
-    }
-    if (!ok) {
-      SD.remove("/" + copyName);
-      Serial.printf("Copia: tentativo %d fallito: %s\n", attempt, err.c_str());
-    }
-  }
-  LittleFS.remove(STAGE_PATH);
-  wifiResume();
-  scanFiles();
-  uiSetNote(ok ? "Caricato" : "Errore copia");
-  if (ok) {
-    lastMsg = "Caricato " + copyName + " (" + String(copySize / 1024) + " KB, copia in " +
-              String((millis() - t0) / 1000.0f, 1) + " s)";
-  } else {
-    lastMsg = "Errore nella copia di " + copyName + " su SD: " + err;
-  }
-  Serial.println(lastMsg);
+  sendJson(String("{\"ok\":true,\"staged\":false,\"msg\":\"") + jsonEscape(lastMsg) + "\"}");
 }
 
 static void handleSettings() {
@@ -1942,17 +1871,7 @@ void setup() {
   if (sdOk) sdLongTest(1024 * 1024, "Wi-Fi spento");
 #endif
 
-  flashOk = LittleFS.begin(true);  // al primo avvio formatta la memoria interna
-  if (flashOk) {
-    LittleFS.remove(STAGE_PATH);   // avanzi di un caricamento interrotto
-    Serial.printf("Memoria interna: %u KB, liberi per i caricamenti %u KB\n",
-                  (unsigned)(LittleFS.totalBytes() / 1024), (unsigned)(flashFree() / 1024));
-  } else {
-    Serial.println("Memoria interna non disponibile: controlla che partitions.csv sia nella cartella dello sketch");
-  }
-
-  Serial.println(UPLOAD_DIRECT ? "Caricamento web: scrittura diretta su SD"
-                              : "Caricamento web: tramite memoria interna");
+  Serial.println("Caricamento web: scrittura diretta su SD");
   wifiSetup();
 #if SD_BOOT_LONG_TEST
   if (sdOk) sdLongTest(1024 * 1024, "Wi-Fi acceso");
@@ -1980,7 +1899,10 @@ void loop() {
   handleButtons();
   uint32_t tL2 = millis();
   if (pendingCmd != Cmd::None) runPendingCmd();
-  if (copyPending && state == State::Idle) copyStagedToSd();
+  {   // errori della scheda SD accumulati (nastro, download, lista dei file): nel log
+    static uint32_t lastSdCheck = 0;
+    if (millis() - lastSdCheck > 500) { lastSdCheck = millis(); sdCheckError("uso normale"); }
+  }
   if (lcdTestPending && state == State::Idle) lcdTest();
   wifiRetryService();
 

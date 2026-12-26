@@ -12,17 +12,23 @@ static bool s_rot180 = false;
 static uint8_t s_bias = 4;
 static uint8_t s_fb[W * ROWS];  // una riga di testo = 8 pixel = 1 byte per colonna
 
+// Bus condiviso con la SD: SCE (e D/C) cambiano solo dentro la transazione SPI, cosi' il
+// mutex di beginTransaction() protegge tutto il tratto in cui il display e' selezionato.
 static void command(uint8_t c) {
+  SPI.beginTransaction(SPISettings(s_hz, MSBFIRST, SPI_MODE0));
   digitalWrite(s_dc, LOW);
   digitalWrite(s_sce, LOW);
-  SPI.beginTransaction(SPISettings(s_hz, MSBFIRST, SPI_MODE0));
   SPI.transfer(c);
-  SPI.endTransaction();
   digitalWrite(s_sce, HIGH);
+  SPI.endTransaction();
 }
 
+// SCE alto prima di usare la SD sullo stesso bus. Il livello si imposta PRIMA di rendere il
+// pin un'uscita, cosi' non c'e' nemmeno un breve impulso basso (il display leggerebbe il
+// traffico della SD come comandi).
 void preinit(int sce) {
   if (sce < 0) return;
+  gpio_set_level((gpio_num_t)sce, 1);
   pinMode(sce, OUTPUT);
   digitalWrite(sce, HIGH);
 }
@@ -147,9 +153,9 @@ void flush() {
   if (!s_ok) return;
   command(0x80);  // colonna 0
   command(0x40);  // riga 0
+  SPI.beginTransaction(SPISettings(s_hz, MSBFIRST, SPI_MODE0));
   digitalWrite(s_dc, HIGH);
   digitalWrite(s_sce, LOW);
-  SPI.beginTransaction(SPISettings(s_hz, MSBFIRST, SPI_MODE0));
   if (s_rot180) {
     // Rotazione di 180 gradi: ordine dei byte invertito e bit di ogni byte invertiti
     static uint8_t rot[sizeof s_fb];
@@ -158,8 +164,8 @@ void flush() {
   } else {
     SPI.writeBytes(s_fb, sizeof s_fb);
   }
-  SPI.endTransaction();
   digitalWrite(s_sce, HIGH);
+  SPI.endTransaction();
 }
 
 }  // namespace lcd
