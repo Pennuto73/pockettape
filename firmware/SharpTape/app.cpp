@@ -489,9 +489,10 @@ static void wifiRetryService() {
 // SD con SdFat (non la libreria SD del core)
 // - SHARED_SPI: SdFat rilascia il bus (CS alto, endTransaction) dopo ogni operazione,
 //   cosi' il display puo' usarlo;
-// - CRC sui trasferimenti se build_opt.h (cartella dello sketch) contiene -DUSE_SD_CRC=2:
-//   un bit disturbato sui fili diventa un errore nel log invece di un dato o di un
-//   settore scritto nel posto sbagliato;
+// - CRC sui trasferimenti (facoltativo): rinominare build_opt.h.crc in build_opt.h nella
+//   cartella dello sketch (-DUSE_SD_CRC=2). Un bit disturbato sui fili diventa un errore nel
+//   log invece di un dato sbagliato. Alcune schede (es. SDSC da 2 GB) rifiutano il CRC
+//   (errore 0x13, CMD59): con quelle va lasciato spento;
 // - FILE_READ/FILE_WRITE di FS.h (incluso da WebServer.h) non valgono per SdFat: flag O_*.
 // La libreria SD del core aveva un errore nelle scritture di piu' settori (per questo si
 // scriveva un settore alla volta e i caricamenti passavano dalla memoria interna).
@@ -555,7 +556,7 @@ static void sdReport() {
   Serial.printf("SD: tipo %s, scheda %llu MB, FAT%d, filesystem %llu MB, liberi %llu MB, SPI %u Hz, CRC %s\n", t,
                 (unsigned long long)(((uint64_t)sd.card()->sectorCount() * 512) >> 20), (int)sd.fatType(),
                 (unsigned long long)(sdTotalBytes >> 20), (unsigned long long)(sdFreeBytes >> 20),
-                (unsigned)SD_SPI_HZ, USE_SD_CRC ? "attivo" : "SPENTO (manca build_opt.h)");
+                (unsigned)SD_SPI_HZ, USE_SD_CRC ? "attivo" : "spento");
 
   const char* path = "/_sdtest.tmp";
   static uint8_t buf[512];
@@ -657,6 +658,8 @@ static bool sdSetup() {
     Serial.printf("SD non trovata: errore 0x%02X (dato 0x%02X): ", code, sd.card()->errorData());
     printSdErrorText(&Serial, code);
     Serial.println();
+    if (code == SD_CARD_ERROR_CMD59)   // CMD59 = attivazione del CRC
+      Serial.println("SD: questa scheda non accetta il CRC: togli build_opt.h dalla cartella dello sketch");
     sdErrorClear(sd.card(), 0);
   }
   return sdOk;
