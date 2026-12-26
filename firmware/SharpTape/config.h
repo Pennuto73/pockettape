@@ -14,8 +14,9 @@
 #define TAPE_OUT_INVERTED 1  // 1 = uscita con NPN open-collector (scheda comune); 0 = collegamento diretto
 
 // Scheda microSD (SPI), libreria SdFat (Gestore librerie: "SdFat" di Bill Greiman).
-// CRC dei trasferimenti facoltativo: rinominare build_opt.h.crc in build_opt.h (all'avvio il log
-// dice "CRC attivo"). La SDSC da 2 GB in uso lo rifiuta (errore 0x13, CMD59): lasciarlo spento.
+// CRC dei trasferimenti facoltativo, in build_opt.h: -DUSE_SD_CRC=0 spento, -DUSE_SD_CRC=2 acceso
+// (all'avvio il log dice "CRC attivo"). La SDSC da 2 GB in uso lo rifiuta (errore 0x13, CMD59).
+// build_opt.h non accetta commenti: contiene solo l'opzione.
 #define PIN_SD_SCK      4
 #define PIN_SD_MISO     5
 #define PIN_SD_MOSI     6

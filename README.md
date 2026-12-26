@@ -41,7 +41,7 @@ firmware/SharpTape/   sketch Arduino per ESP32-C3
   lcd.cpp/.h          driver del display Nokia 5110 (PCD8544)
   font5x7.h           caratteri del display
   partitions.csv      suddivisione della flash
-  build_opt.h.crc     per il CRC della SD: rinominarlo build_opt.h (solo se la scheda lo accetta)
+  build_opt.h         CRC della SD: -DUSE_SD_CRC=0 spento, =2 acceso (solo se la scheda lo accetta)
 hardware/COLLEGAMENTI.md   schema, pinout, componenti
 hardware/pinout/           pinout ESP32-C3, SD, display, joystick (PDF, PNG, testo)
 hardware/schema-nastro/    schema illustrato della scheda nastro (PDF, PNG, SVG)
@@ -62,9 +62,11 @@ docs/ESP32C3_LEZIONI.md    cosa abbiamo imparato su SD, WiFi e display (da RunCP
    *USB CDC On Boot: Enabled*.
 3. Apri `firmware/SharpTape/SharpTape.ino`, controlla `config.h` e carica.
    Il file `partitions.csv` nella cartella dello sketch viene usato automaticamente: non va
-   spostato né rinominato. Il CRC della SD è facoltativo: rinominando `build_opt.h.crc` in
-   `build_opt.h` il log dice "CRC attivo". Alcune schede lo rifiutano (errore 0x13, CMD59: la
-   SDSC da 2 GB in uso è tra queste): in quel caso `build_opt.h` va tolto.
+   spostato né rinominato. Il CRC della SD si sceglie in `build_opt.h`:
+   `-DUSE_SD_CRC=0` spento, `-DUSE_SD_CRC=2` acceso (il log dice "CRC attivo"). Alcune schede lo
+   rifiutano (errore 0x13, CMD59: la SDSC da 2 GB in uso è tra queste). Il file va lasciato
+   nella cartella anche spento: l'IDE ne tiene una copia nella cartella di compilazione e non la
+   cancella se il file sparisce.
 
 Con arduino-cli:
 

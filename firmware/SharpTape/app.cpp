@@ -489,10 +489,10 @@ static void wifiRetryService() {
 // SD con SdFat (non la libreria SD del core)
 // - SHARED_SPI: SdFat rilascia il bus (CS alto, endTransaction) dopo ogni operazione,
 //   cosi' il display puo' usarlo;
-// - CRC sui trasferimenti (facoltativo): rinominare build_opt.h.crc in build_opt.h nella
-//   cartella dello sketch (-DUSE_SD_CRC=2). Un bit disturbato sui fili diventa un errore nel
-//   log invece di un dato sbagliato. Alcune schede (es. SDSC da 2 GB) rifiutano il CRC
-//   (errore 0x13, CMD59): con quelle va lasciato spento;
+// - CRC sui trasferimenti (facoltativo): in build_opt.h, nella cartella dello sketch,
+//   -DUSE_SD_CRC=0 (spento) oppure -DUSE_SD_CRC=2 (acceso). Un bit disturbato sui fili diventa
+//   un errore nel log invece di un dato sbagliato. Alcune schede (es. SDSC da 2 GB) rifiutano il
+//   CRC (errore 0x13, CMD59): con quelle va lasciato a 0;
 // - FILE_READ/FILE_WRITE di FS.h (incluso da WebServer.h) non valgono per SdFat: flag O_*.
 // La libreria SD del core aveva un errore nelle scritture di piu' settori (per questo si
 // scriveva un settore alla volta e i caricamenti passavano dalla memoria interna).
@@ -659,7 +659,7 @@ static bool sdSetup() {
     printSdErrorText(&Serial, code);
     Serial.println();
     if (code == SD_CARD_ERROR_CMD59)   // CMD59 = attivazione del CRC
-      Serial.println("SD: questa scheda non accetta il CRC: togli build_opt.h dalla cartella dello sketch");
+      Serial.println("SD: questa scheda non accetta il CRC: in build_opt.h metti -DUSE_SD_CRC=0");
     sdErrorClear(sd.card(), 0);
   }
   return sdOk;
