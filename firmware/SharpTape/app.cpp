@@ -1,4 +1,4 @@
-// Logica principale di PocketTape (vedi SharpTape.ino)
+// PocketTape main logic (see SharpTape.ino)
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -15,12 +15,14 @@
 #include <string.h>
 
 #include "config.h"
-// Dati della rete di casa: file separato, non incluso nel progetto
-#if __has_include("wifi_rete.h")
+// Home network settings: separate file, not part of the project (wifi_network.h; the older
+// name wifi_rete.h is still accepted)
+#if __has_include("wifi_network.h")
+#include "wifi_network.h"
+#define WIFI_FILE_NAME "wifi_network.h"
+#elif __has_include("wifi_rete.h")
 #include "wifi_rete.h"
-#define WIFI_RETE_PRESENTE 1
-#else
-#define WIFI_RETE_PRESENTE 0
+#define WIFI_FILE_NAME "wifi_rete.h"
 #endif
 #ifndef WIFI_STA_SSID
 #define WIFI_STA_SSID ""
@@ -40,12 +42,12 @@
 #ifndef WIFI_DNS
 #define WIFI_DNS WIFI_GATEWAY
 #endif
-// Valori predefiniti per le voci aggiunte dopo: un config.h vecchio resta valido
+// Defaults for settings added later: an older config.h stays valid
 #ifndef REC_MIN_EDGES
-#define REC_MIN_EDGES 100      // fronti minimi prima che valga lo stop per silenzio (PC-E500)
+#define REC_MIN_EDGES 100      // minimum edges before the silence stop applies (PC-E500)
 #endif
 #ifndef REC_HOLD_STOP_S
-#define REC_HOLD_STOP_S 60     // stop di sicurezza se la linea resta ferma lontano dal riposo
+#define REC_HOLD_STOP_S 60     // safety stop if the line stays steady away from idle
 #endif
 #ifndef SD_SOFT_EDGES
 #define SD_SOFT_EDGES 1
@@ -54,24 +56,24 @@
 #define SD_MISO_PULLUP 1
 #endif
 #ifndef WIFI_NO_11N
-#define WIFI_NO_11N 0          // 1 = rete di casa solo in 802.11b/g (prova contro i blocchi del flusso)
+#define WIFI_NO_11N 0          // 1 = home network in 802.11b/g only (test against stream stalls)
 #endif
 #ifndef WIFI_TX_POWER
-#define WIFI_TX_POWER WIFI_POWER_19_5dBm        // potenza da connessi
+#define WIFI_TX_POWER WIFI_POWER_19_5dBm        // power once connected
 #endif
 #ifndef WIFI_TX_POWER_CONNECT
-#define WIFI_TX_POWER_CONNECT WIFI_POWER_8_5dBm // potenza durante la connessione (autenticazione)
+#define WIFI_TX_POWER_CONNECT WIFI_POWER_8_5dBm // power while connecting (authentication)
 #endif
 #ifndef WIFI_RX_BUFFERS
-#define WIFI_RX_BUFFERS 16     // buffer di ricezione Wi-Fi (il core ne usa 32); 0 = valore del core
+#define WIFI_RX_BUFFERS 16     // Wi-Fi receive buffers (the core uses 32); 0 = core default
 #endif
 #ifndef TAPE_OUT_INVERTED
-#define TAPE_OUT_INVERTED 0   // 1 = uscita nastro attraverso un NPN open-collector (scheda comune)
+#define TAPE_OUT_INVERTED 0   // 1 = tape output through an NPN open-collector (shared board)
 #endif
 #ifndef SD_BOOT_LONG_TEST
 #define SD_BOOT_LONG_TEST 0
 #endif
-// Display Nokia 5110 e pulsanti SU/GIU' (se config.h non li definisce)
+// Nokia 5110 display and UP/DOWN buttons (if config.h does not define them)
 #ifndef PIN_LCD_SCE
 #define PIN_LCD_SCE 20
 #endif
@@ -91,7 +93,7 @@
 #define LCD_ROTATE_180 0
 #endif
 #ifndef LCD_BIAS
-#define LCD_BIAS 4           // 0..7, insieme al contrasto regola la tensione del display
+#define LCD_BIAS 4           // 0..7, together with the contrast sets the display voltage
 #endif
 #ifndef PIN_BTN_UP
 #define PIN_BTN_UP 9
@@ -99,18 +101,18 @@
 #ifndef PIN_BTN_DOWN
 #define PIN_BTN_DOWN 2
 #endif
-// Joystick analogico stile PS2 (alimentato a 3V): sostituisce i 4 pulsanti
+// PS2-style analog joystick (powered from 3V): replaces the 4 buttons
 #ifndef JOY_ENABLED
 #define JOY_ENABLED 0
 #endif
 #ifndef PIN_JOY_X
-#define PIN_JOY_X 0          // VRx: destra = REC
+#define PIN_JOY_X 0          // VRx: right = REC
 #endif
 #ifndef PIN_JOY_Y
-#define PIN_JOY_Y 1          // VRy: su / giu'
+#define PIN_JOY_Y 1          // VRy: up / down
 #endif
 #ifndef PIN_JOY_SW
-#define PIN_JOY_SW 2         // pressione = OK / PLAY
+#define PIN_JOY_SW 2         // press = OK / PLAY
 #endif
 #ifndef JOY_INVERT_X
 #define JOY_INVERT_X 0
@@ -119,37 +121,37 @@
 #define JOY_INVERT_Y 0
 #endif
 #ifndef JOY_THRESHOLD
-#define JOY_THRESHOLD 1000   // scostamento dal centro (su 4095) per "premuto"
+#define JOY_THRESHOLD 1000   // offset from center (out of 4095) for "pressed"
 #endif
 #ifndef JOY_RELEASE
-#define JOY_RELEASE 800      // sotto questo scostamento torna "rilasciato" (il ritorno al centro e' impreciso)
+#define JOY_RELEASE 800      // below this offset it is "released" again (the return to center is imprecise)
 #endif
 #if JOY_ENABLED
 #if PIN_BTN_PLAY == PIN_JOY_X || PIN_BTN_PLAY == PIN_JOY_Y || PIN_BTN_PLAY == PIN_JOY_SW || \
     PIN_BTN_REC == PIN_JOY_X || PIN_BTN_REC == PIN_JOY_Y || PIN_BTN_REC == PIN_JOY_SW ||   \
     PIN_BTN_UP == PIN_JOY_X || PIN_BTN_UP == PIN_JOY_Y || PIN_BTN_UP == PIN_JOY_SW ||      \
     PIN_BTN_DOWN == PIN_JOY_X || PIN_BTN_DOWN == PIN_JOY_Y || PIN_BTN_DOWN == PIN_JOY_SW
-#error "Joystick e pulsanti usano gli stessi GPIO: in config.h metti a -1 i PIN_BTN_* che non usi"
+#error "Joystick and buttons use the same GPIOs: in config.h set the unused PIN_BTN_* to -1"
 #endif
 #endif
 
-// GPIO20/21 sono la seriale UART0: liberi solo se la seriale passa dall'USB
+// GPIO20/21 are the UART0 serial port: free only if the serial port goes over USB
 #if (PIN_LCD_SCE == 20 || PIN_LCD_SCE == 21 || PIN_LCD_DC == 20 || PIN_LCD_DC == 21) && !ARDUINO_USB_CDC_ON_BOOT
-#error "Il display usa GPIO20/21: in Strumenti imposta 'USB CDC On Boot: Enabled'"
+#error "The display uses GPIO20/21: in Tools set 'USB CDC On Boot: Enabled'"
 #endif
 #include "wav.h"
 #include "tape.h"
 #include "webpage.h"
 #include "lcd.h"
 
-// Diagnosi dei campioni persi: segna l'attivita' in corso (vedi tape::setActivity)
+// Lost-sample diagnosis: marks the current activity (see tape::setActivity)
 static inline void lcdFlush() { tape::setActivity(2); lcd::flush(); tape::setActivity(0); }
 
 static String gapReport(const tape::Stats& st) {
   char b[200];
   snprintf(b, sizeof b,
-           "Campioni persi: %u gruppi, circa %u campioni, ritardo max %u us "
-           "[scrittura SD %u, display %u, web %u, lettura SD %u, altro %u]",
+           "Lost samples: %u groups, about %u samples, max delay %u us "
+           "[SD write %u, display %u, web %u, SD read %u, other %u]",
            (unsigned)st.gaps, (unsigned)st.gapLost, (unsigned)st.gapMaxUs, (unsigned)st.gapByAct[1],
            (unsigned)st.gapByAct[2], (unsigned)st.gapByAct[3], (unsigned)st.gapByAct[4],
            (unsigned)(st.gapByAct[0] + st.gapByAct[5]));
@@ -160,18 +162,18 @@ WebServer server(80);
 Preferences prefs;
 
 struct Settings {
-  bool wifiOff;   // spegni il Wi-Fi durante PLAY/REC (temporizzazione piu' pulita)
-  bool invIn;     // inverti il segnale registrato
-  bool invOut;    // inverti il segnale riprodotto
+  bool wifiOff;   // Wi-Fi off during PLAY/REC (cleaner timing)
+  bool invIn;     // invert the recorded signal
+  bool invOut;    // invert the played signal
   uint8_t lcdContrast;
-  bool joyInvX;   // joystick: destra/sinistra scambiate
-  bool joyInvY;   // joystick: su/giu' scambiati
+  bool joyInvX;   // joystick: left/right swapped
+  bool joyInvY;   // joystick: up/down swapped
 } settings;
 
 enum class State { Idle, RecArmed, Recording, Playing };
 static State state = State::Idle;
 
-// Schermate scelte con il joystick (destra/sinistra): [REC] <-> [CENTRO] <-> [PLAY]
+// Screens chosen with the joystick (left/right): [REC] <-> [HOME] <-> [PLAY]
 enum { PAGE_REC = 0, PAGE_HOME = 1, PAGE_PLAY = 2 };
 static int page = JOY_ENABLED ? PAGE_HOME : PAGE_PLAY;
 
@@ -181,10 +183,10 @@ static String pendingFile;
 
 static bool sdOk = false;
 static bool wifiSuspended = false;
-static String lastMsg = "Pronto";
+static String lastMsg = "Ready";
 static String selectedFile;
 
-// File corrente
+// Current file
 static File32 curFile;
 static String curName;
 static WavInfo curWav;
@@ -196,7 +198,7 @@ static WavSlicer slicer(SLICER_HYSTERESIS);
 
 static uint32_t uploadMax();
 
-// Display (definite piu' avanti)
+// Display (defined further down)
 static void uiSetNote(const String& n);
 static void setPage(int p);
 static void scanFiles();
@@ -208,7 +210,7 @@ static uint8_t ioBuf[2048];
 static uint8_t lvBuf[2048];
 
 // ---------------------------------------------------------------------------
-// Utilita'
+// Utilities
 // ---------------------------------------------------------------------------
 static bool isWavName(const String& n) {
   String l = n;
@@ -216,7 +218,7 @@ static bool isWavName(const String& n) {
   return l.endsWith(".wav");
 }
 
-// Nome file sicuro: niente percorsi, solo caratteri semplici, estensione .wav
+// Safe file name: no paths, simple characters only, .wav extension
 static String sanitizeName(String n) {
   int p = max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
   if (p >= 0) n = n.substring(p + 1);
@@ -231,7 +233,7 @@ static String sanitizeName(String n) {
   return out;
 }
 
-// Nome gia' presente sulla SD: rifiuta solo cio' che potrebbe uscire dalla radice
+// Name already on the SD card: reject only what could leave the root folder
 static bool validExistingName(const String& n) {
   return n.length() > 0 && n.length() < 120 && n.indexOf('/') < 0 && n.indexOf('\\') < 0 &&
          n[0] != '.';
@@ -256,31 +258,31 @@ static void setLed(bool on) {
 static void updateLed() {
   uint32_t t = millis();
   switch (state) {
-    case State::Idle:      setLed((t % 3000) < 40); break;        // battito
-    case State::RecArmed:  setLed((t % 250) < 125); break;        // lampeggio veloce
-    case State::Recording: setLed(true); break;                   // fisso
-    case State::Playing:   setLed((t % 1000) < 500); break;       // lampeggio lento
+    case State::Idle:      setLed((t % 3000) < 40); break;        // heartbeat
+    case State::RecArmed:  setLed((t % 250) < 125); break;        // fast blink
+    case State::Recording: setLed(true); break;                   // steady
+    case State::Playing:   setLed((t % 1000) < 500); break;       // slow blink
   }
 }
 
 // ---------------------------------------------------------------------------
 // Wi-Fi
 // ---------------------------------------------------------------------------
-// Potenza in due fasi: il SuperMini a piena potenza spesso non riesce ad autenticarsi
-// (motivo 2, AUTH_EXPIRE), mentre da connesso a potenza bassa l'AP perde i pacchetti
-// (MISSING_ACKS). Quindi: bassa per collegarsi, alta appena connesso, di nuovo bassa a ogni
-// disconnessione (il driver puo' ricollegarsi da solo).
+// Power in two steps: at full power the SuperMini often fails to authenticate
+// (reason 2, AUTH_EXPIRE), while once connected at low power the AP loses packets
+// (MISSING_ACKS). So: low to connect, high as soon as connected, low again at every
+// disconnection (the driver may reconnect by itself).
 static void wifiTxConnect() { WiFi.setTxPower(WIFI_TX_POWER_CONNECT); }
 static void wifiTxConnected() { WiFi.setTxPower(WIFI_TX_POWER); }
-static void wifiApplyTxPower() {   // access point di riserva: piena potenza
+static void wifiApplyTxPower() {   // fallback access point: full power
   WiFi.setTxPower(WIFI_TX_POWER);
-  Serial.printf("Wi-Fi: potenza di trasmissione %.2f dBm\n", WiFi.getTxPower() / 4.0f);
+  Serial.printf("Wi-Fi: transmit power %.2f dBm\n", WiFi.getTxPower() / 4.0f);
 }
 
-// Buffer di ricezione: lwIP tiene ogni pacchetto ricevuto (circa 2,3 KB) finche' il programma
-// non lo legge; con 32 buffer una raffica durante un caricamento puo' occupare circa 74 KB di
-// memoria. Si inizializza il Wi-Fi prima del core con meno buffer (solo ESP-IDF 5.x, core 3.x:
-// il secondo esp_wifi_init() del core restituisce ESP_OK e tiene questa configurazione).
+// Receive buffers: lwIP keeps every received packet (about 2.3 KB) until the program reads it;
+// with 32 buffers a burst during an upload can take about 74 KB of memory. Wi-Fi is initialized
+// before the core does it, with fewer buffers (ESP-IDF 5.x only, core 3.x: the core's second
+// esp_wifi_init() returns ESP_OK and keeps this configuration).
 static void wifiRxBuffers(int n) {
 #if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
   if (n <= 0) return;
@@ -293,38 +295,38 @@ static void wifiRxBuffers(int n) {
   cfg.static_rx_buf_num = 4;
   cfg.dynamic_rx_buf_num = n;
   esp_err_t e = esp_wifi_init(&cfg);
-  Serial.printf("Wi-Fi: %d buffer di ricezione (%s)\n", n, e == ESP_OK ? "ok" : esp_err_to_name(e));
+  Serial.printf("Wi-Fi: %d receive buffers (%s)\n", n, e == ESP_OK ? "ok" : esp_err_to_name(e));
 #else
   (void)n;
 #endif
 }
 
-// force = true: spegne il Wi-Fi anche se l'impostazione "spegni durante PLAY/REC" e' disattivata
+// force = true: switch Wi-Fi off even if the "off during PLAY/REC" setting is disabled
 static void wifiSetup();
 
 static void wifiSuspend(bool force = false) {
   if ((!settings.wifiOff && !force) || wifiSuspended) return;
-  delay(300);  // lascia partire la risposta HTTP
+  delay(300);  // let the HTTP response go out
   MDNS.end();
-  WiFi.mode(WIFI_OFF);   // spegnimento tramite la libreria Arduino, che resta allineata
+  WiFi.mode(WIFI_OFF);   // switch off through the Arduino library, which stays in sync
   wifiSuspended = true;
-  Serial.println("Wi-Fi: sospeso");
+  Serial.println("Wi-Fi: suspended");
 }
 
-// Riaccensione: stessa procedura dell'avvio (rete di casa o access point, IP, potenza, mDNS)
+// Switch on again: same procedure as at boot (home network or access point, IP, power, mDNS)
 static void wifiResume() {
   if (!wifiSuspended) return;
   wifiSuspended = false;
-  Serial.println("Wi-Fi: ripristino");
-  uiBusy("Riconnessione", "Wi-Fi");
+  Serial.println("Wi-Fi: resuming");
+  uiBusy("Reconnecting", "Wi-Fi");
   wifiSetup();
 }
 
-// Motivo delle disconnessioni dalla rete di casa (lo comunica il router)
-static bool apFallback = false;          // access point di riserva attivo
+// Reason for disconnections from the home network (reported by the router)
+static bool apFallback = false;          // fallback access point active
 static uint32_t lastStaRetry = 0;
 
-static volatile bool staFailed = false;   // il tentativo in corso e' fallito (evento del driver)
+static volatile bool staFailed = false;   // the current attempt failed (driver event)
 
 static void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
   if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
@@ -335,7 +337,7 @@ static void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
     wifiTxConnect();
     staFailed = true;
     uint8_t r = info.wifi_sta_disconnected.reason;
-    Serial.printf("Wi-Fi: rete di casa non collegata, motivo %u (%s), segnale %d dBm\n", r,
+    Serial.printf("Wi-Fi: home network not connected, reason %u (%s), signal %d dBm\n", r,
                   WiFi.disconnectReasonName((wifi_err_reason_t)r), info.wifi_sta_disconnected.rssi);
   }
 }
@@ -348,13 +350,13 @@ static bool staConfigure() {
     WiFi.config(ip, gw, mask, dns);
     return true;
   }
-  Serial.println("Indirizzo fisso non valido: uso DHCP");
+  Serial.println("Invalid static address: using DHCP");
   return false;
 }
 
-// Scansione della rete di casa: elenca nel log tutti gli access point con lo stesso nome e
-// restituisce il piu' forte. La rete puo' avere piu' AP con lo stesso SSID (es. uno vicino e
-// uno lontano): WiFi.begin(ssid, pass) da solo si aggancia al primo che risponde.
+// Home network scan: logs all the access points with the configured name and returns the
+// strongest. The network may have several APs with the same SSID (e.g. a near one and a far
+// one): WiFi.begin(ssid, pass) alone joins the first one that answers.
 static bool staFindBest(uint8_t bssid[6], int32_t& channel, int32_t& rssi) {
   int n = WiFi.scanNetworks(false, false, false, 300);
   bool found = false;
@@ -362,7 +364,7 @@ static bool staFindBest(uint8_t bssid[6], int32_t& channel, int32_t& rssi) {
   for (int i = 0; i < n; i++) {
     if (WiFi.SSID(i) != WIFI_STA_SSID) continue;
     count++;
-    Serial.printf("Wi-Fi: AP \"%s\" %s canale %ld segnale %ld dBm\n", WIFI_STA_SSID,
+    Serial.printf("Wi-Fi: AP \"%s\" %s channel %ld signal %ld dBm\n", WIFI_STA_SSID,
                   WiFi.BSSIDstr(i).c_str(), (long)WiFi.channel(i), (long)WiFi.RSSI(i));
     if (!found || WiFi.RSSI(i) > rssi) {
       found = true;
@@ -371,7 +373,7 @@ static bool staFindBest(uint8_t bssid[6], int32_t& channel, int32_t& rssi) {
       memcpy(bssid, WiFi.BSSID(i), 6);
     }
   }
-  if (count == 0) Serial.printf("Wi-Fi: nessun AP \"%s\" trovato nella scansione\n", WIFI_STA_SSID);
+  if (count == 0) Serial.printf("Wi-Fi: no AP \"%s\" found in the scan\n", WIFI_STA_SSID);
   WiFi.scanDelete();
   return found;
 }
@@ -382,35 +384,38 @@ static String bssidText(const uint8_t* b) {
   return String(t);
 }
 
-// Collegamento: fino a "attempts" tentativi da 10 s alla rete di casa; se falliscono
-// parte l'access point di riserva (e il loop riprova la rete di casa ogni 2 minuti).
+// Connection: up to "attempts" 10 s attempts on the home network; if they fail the fallback
+// access point starts (and the loop retries the home network every 2 minutes).
 static void wifiSetup(int attempts) {
   static bool eventsRegistered = false;
   if (!eventsRegistered) {
-    wifiRxBuffers(WIFI_RX_BUFFERS);   // prima di qualsiasi WiFi.mode()
+    wifiRxBuffers(WIFI_RX_BUFFERS);   // before any WiFi.mode()
     WiFi.onEvent(onWifiEvent);
     eventsRegistered = true;
   }
   bool connected = false;
-  Serial.println(WIFI_RETE_PRESENTE ? "Rete: dati da wifi_rete.h"
-                                    : "Rete: wifi_rete.h assente, uso l'access point");
+#ifdef WIFI_FILE_NAME
+  Serial.println("Network: settings from " WIFI_FILE_NAME);
+#else
+  Serial.println("Network: no wifi_network.h, using the access point");
+#endif
   if (strlen(WIFI_STA_SSID) > 0) {
-    WiFi.persistent(false);   // non riscrive le credenziali nella memoria interna a ogni begin()
+    WiFi.persistent(false);   // do not rewrite the credentials to internal flash at every begin()
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
-    // Anche le riconnessioni automatiche del driver: tutti i canali, AP piu' forte
+    // The driver's automatic reconnections too: all channels, strongest AP
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
     WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 #if WIFI_NO_11N
     esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G);
-    Serial.println("Wi-Fi: solo 802.11b/g (WIFI_NO_11N)");
+    Serial.println("Wi-Fi: 802.11b/g only (WIFI_NO_11N)");
 #endif
-    // Durante i tentativi la riconnessione automatica del driver resta spenta: altrimenti
-    // il driver sta gia' ritentando quando chiamiamo WiFi.begin() e la nuova configurazione
-    // viene rifiutata ("sta is connecting, cannot set config").
+    // During the attempts the driver's automatic reconnection stays off: otherwise the driver
+    // is already retrying when we call WiFi.begin() and the new configuration is refused
+    // ("sta is connecting, cannot set config").
     WiFi.setAutoReconnect(false);
-    // Tempo totale: attempts x 10 s. Ogni volta che il router rifiuta o non risponde
-    // (evento di disconnessione) si riprova subito, invece di aspettare la fine dei 10 s.
+    // Total time: attempts x 10 s. Every time the router refuses or does not answer
+    // (disconnection event) we retry at once, instead of waiting for the end of the 10 s.
     uint32_t deadline = millis() + (uint32_t)attempts * 10000;
     int tries = 0;
     while (!connected && (int32_t)(deadline - millis()) > 0) {
@@ -423,16 +428,16 @@ static void wifiSetup(int attempts) {
       int32_t ch = 0, rssi = -127;
       bool best = staFindBest(bssid, ch, rssi);
       staFailed = false;
-      wifiTxConnect();   // prima e dopo begin(): il driver e' gia' avviato e begin() trasmette subito
+      wifiTxConnect();   // before and after begin(): the driver is already running and begin() transmits at once
       if (best) WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS, ch, bssid);
       else WiFi.begin(WIFI_STA_SSID, WIFI_STA_PASS);
       wifiTxConnect();
       if (best)
-        Serial.printf("Connessione a %s, AP %s canale %ld (%ld dBm), potenza %.2f dBm (tentativo %d)",
+        Serial.printf("Connecting to %s, AP %s channel %ld (%ld dBm), power %.2f dBm (attempt %d)",
                       WIFI_STA_SSID, bssidText(bssid).c_str(), (long)ch, (long)rssi, WiFi.getTxPower() / 4.0f,
                       tries);
       else
-        Serial.printf("Connessione a %s, potenza %.2f dBm (tentativo %d)", WIFI_STA_SSID,
+        Serial.printf("Connecting to %s, power %.2f dBm (attempt %d)", WIFI_STA_SSID,
                       WiFi.getTxPower() / 4.0f, tries);
       uint32_t t0 = millis();
       while (WiFi.status() != WL_CONNECTED && !staFailed && millis() - t0 < 10000 &&
@@ -442,24 +447,24 @@ static void wifiSetup(int attempts) {
       }
       Serial.println();
       connected = WiFi.status() == WL_CONNECTED;
-      if (!connected && staFailed) delay(500);   // breve pausa prima del tentativo successivo
+      if (!connected && staFailed) delay(500);   // short pause before the next attempt
     }
     if (connected) {
       wifiTxConnected();
-      WiFi.setAutoReconnect(true);   // collegato: se cade, il driver si ricollega
+      WiFi.setAutoReconnect(true);   // connected: if the link drops, the driver reconnects
     }
   }
   if (connected) {
     apFallback = false;
-    Serial.printf("Connesso, IP: %s, AP %s canale %d, segnale %d dBm, potenza %.1f dBm, heap libero %u\n",
+    Serial.printf("Connected, IP: %s, AP %s channel %d, signal %d dBm, power %.1f dBm, free heap %u\n",
                   WiFi.localIP().toString().c_str(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(),
                   WiFi.RSSI(), WiFi.getTxPower() / 4.0f, (unsigned)ESP.getFreeHeap());
   } else {
     WiFi.mode(WIFI_AP);
     WiFi.softAP(AP_SSID, AP_PASS);
-    // Con l'indirizzo fisso, anche l'access point usa lo stesso indirizzo (es. 192.168.2.155):
-    // la pagina resta allo stesso indirizzo e i dispositivi ricevono un indirizzo della stessa
-    // sottorete dal DHCP dell'ESP32.
+    // With a static address, the access point uses the same address too (e.g. 192.168.2.155):
+    // the page stays at the same address and the devices get an address in the same subnet
+    // from the ESP32's DHCP server.
     if (strlen(WIFI_STATIC_IP) > 0) {
       IPAddress ip, mask;
       if (ip.fromString(WIFI_STATIC_IP) && mask.fromString(WIFI_SUBNET)) WiFi.softAPConfig(ip, ip, mask);
@@ -468,7 +473,7 @@ static void wifiSetup(int attempts) {
     apFallback = strlen(WIFI_STA_SSID) > 0;
     lastStaRetry = millis();
     Serial.printf("Access point \"%s\", IP: %s%s\n", AP_SSID, WiFi.softAPIP().toString().c_str(),
-                  apFallback ? " (riprovo la rete di casa ogni 2 minuti)" : "");
+                  apFallback ? " (retrying the home network every 2 minutes)" : "");
   }
   WiFi.setSleep(false);
   MDNS.end();
@@ -477,44 +482,43 @@ static void wifiSetup(int attempts) {
 
 static void wifiSetup() { wifiSetup(3); }
 
-// Access point di riserva: ogni 2 minuti, se nessuno vi e' collegato, riprova la rete di casa
+// Fallback access point: every 2 minutes, if nobody is connected to it, retry the home network
 static void wifiRetryService() {
   if (!apFallback || wifiSuspended || state != State::Idle) return;
   if (millis() - lastStaRetry < 120000) return;
   lastStaRetry = millis();
-  if (WiFi.softAPgetStationNum() > 0) return;   // qualcuno usa l'access point: non disturbare
-  Serial.println("Wi-Fi: nuovo tentativo con la rete di casa");
-  uiBusy("Connessione", "Wi-Fi");
+  if (WiFi.softAPgetStationNum() > 0) return;   // someone is using the access point: do not disturb
+  Serial.println("Wi-Fi: retrying the home network");
+  uiBusy("Connecting", "Wi-Fi");
   wifiSetup(1);
 }
 
 // ---------------------------------------------------------------------------
-// SD con SdFat (non la libreria SD del core)
-// - SHARED_SPI: SdFat rilascia il bus (CS alto, endTransaction) dopo ogni operazione,
-//   cosi' il display puo' usarlo;
-// - CRC sui trasferimenti (facoltativo): in build_opt.h, nella cartella dello sketch,
-//   -DUSE_SD_CRC=0 (spento) oppure -DUSE_SD_CRC=2 (acceso). Un bit disturbato sui fili diventa
-//   un errore nel log invece di un dato sbagliato. Alcune schede (es. SDSC da 2 GB) rifiutano il
-//   CRC (errore 0x13, CMD59): con quelle va lasciato a 0;
-// - FILE_READ/FILE_WRITE di FS.h (incluso da WebServer.h) non valgono per SdFat: flag O_*.
-// La libreria SD del core aveva un errore nelle scritture di piu' settori (per questo si
-// scriveva un settore alla volta e i caricamenti passavano dalla memoria interna).
+// SD card with SdFat (not the core's SD library)
+// - SHARED_SPI: SdFat releases the bus (CS high, endTransaction) after every operation,
+//   so the display can use it;
+// - transfer CRC (optional): in build_opt.h, in the sketch folder, -DUSE_SD_CRC=0 (off) or
+//   -DUSE_SD_CRC=2 (on). A disturbed bit on the wires becomes an error in the log instead of
+//   wrong data. Some cards (e.g. 2 GB SDSC) refuse CRC (error 0x13, CMD59): keep it at 0 for them;
+// - FILE_READ/FILE_WRITE from FS.h (included by WebServer.h) do not apply to SdFat: O_* flags.
+// The core's SD library had a bug in multi-sector writes (which is why the firmware used to
+// write one sector at a time and uploads went through the internal flash).
 // ---------------------------------------------------------------------------
 static SdFat32 sd;
 static uint32_t sdErrCount = 0;
 static uint64_t sdFreeBytes = 0, sdTotalBytes = 0;
 
-// Il fork Adafruit di SdFat chiama sdError() quello che SdFat originale chiama error()
+// The Adafruit fork of SdFat calls sdError() what the original SdFat calls error()
 template <class C> static auto sdErrorClear(C* c, int) -> decltype(c->sdError(0), void()) { c->sdError(0); }
 template <class C> static auto sdErrorClear(C* c, long) -> decltype(c->error(0), void()) { c->error(0); }
 
-// Errori della scheda: SdFat tiene l'ultimo codice finche' non lo si azzera
+// Card errors: SdFat keeps the last code until it is cleared
 static void sdCheckError(const char* where) {
   if (!sdOk) return;
   uint8_t code = sd.card()->errorCode();
   if (!code) return;
   sdErrCount++;
-  Serial.printf("SD: errore 0x%02X (dato 0x%02X) durante %s, errori in totale %u: ", code,
+  Serial.printf("SD: error 0x%02X (data 0x%02X) during %s, total errors %u: ", code,
                 sd.card()->errorData(), where, (unsigned)sdErrCount);
   printSdErrorText(&Serial, code);
   Serial.println();
@@ -537,7 +541,7 @@ static String sdName(File32& f) {
   return String(n);
 }
 
-// Spazio totale e libero (contare i cluster liberi legge tutta la FAT: si fa solo quando serve)
+// Total and free space (counting the free clusters reads the whole FAT: only when needed)
 static void sdUpdateSpace() {
   if (!sdOk) { sdFreeBytes = sdTotalBytes = 0; return; }
   uint64_t bpc = sd.vol()->bytesPerCluster();
@@ -546,28 +550,28 @@ static void sdUpdateSpace() {
   sdFreeBytes = fc > 0 ? (uint64_t)fc * bpc : 0;
 }
 
-// Diagnostica: tipo di scheda, spazio, prova di scrittura/rilettura/cancellazione.
+// Diagnostics: card type, space, write/read-back/delete test.
 static void sdReport() {
   const char* t;
   switch (sd.card()->type()) {
     case SD_CARD_TYPE_SD1:  t = "SD1"; break;
-    case SD_CARD_TYPE_SD2:  t = "SD2 (fino a 2 GB)"; break;
+    case SD_CARD_TYPE_SD2:  t = "SD2 (up to 2 GB)"; break;
     case SD_CARD_TYPE_SDHC: t = "SDHC/SDXC"; break;
-    default:                t = "sconosciuto"; break;
+    default:                t = "unknown"; break;
   }
   sdUpdateSpace();
-  Serial.printf("SD: tipo %s, scheda %llu MB, FAT%d, filesystem %llu MB, liberi %llu MB, SPI %u Hz, CRC %s\n", t,
+  Serial.printf("SD: type %s, card %llu MB, FAT%d, filesystem %llu MB, free %llu MB, SPI %u Hz, CRC %s\n", t,
                 (unsigned long long)(((uint64_t)sd.card()->sectorCount() * 512) >> 20), (int)sd.fatType(),
                 (unsigned long long)(sdTotalBytes >> 20), (unsigned long long)(sdFreeBytes >> 20),
-                (unsigned)SD_SPI_HZ, USE_SD_CRC ? "attivo" : "spento");
+                (unsigned)SD_SPI_HZ, USE_SD_CRC ? "on" : "off");
 
   const char* path = "/_sdtest.tmp";
   static uint8_t buf[512];
   for (size_t i = 0; i < sizeof buf; i++) buf[i] = (uint8_t)(i * 7 + 3);
   File32 f = sdOpenWrite(path);
   if (!f) {
-    Serial.println("SD test: creazione file FALLITA");
-    sdCheckError("prova di scrittura");
+    Serial.println("SD test: file creation FAILED");
+    sdCheckError("write test");
     return;
   }
   size_t tot = 0;
@@ -586,27 +590,27 @@ static void sdReport() {
     f.close();
   }
   if (tot == 4096 && size == 4096 && got == 4096 && bad == 0)
-    Serial.println("SD test: scrittura e rilettura OK (4096 byte)");
+    Serial.println("SD test: write and read-back OK (4096 bytes)");
   else
-    Serial.printf("SD test: ERRORE scritti %u, dimensione %u, letti %u, byte diversi %u\n", (unsigned)tot,
+    Serial.printf("SD test: ERROR written %u, size %u, read %u, different bytes %u\n", (unsigned)tot,
                   (unsigned)size, (unsigned)got, (unsigned)bad);
-  Serial.printf("SD test: cancellazione %s\n", sd.remove(path) ? "OK" : "FALLITA");
-  sdCheckError("prova di scrittura");
+  Serial.printf("SD test: delete %s\n", sd.remove(path) ? "OK" : "FAILED");
+  sdCheckError("write test");
 }
 
-// Prova di scrittura lunga: scrive "bytes" byte in blocchi da 512, li rilegge e confronta.
+// Long write test: writes "bytes" bytes in 512-byte blocks, reads them back and compares.
 __attribute__((unused)) static void sdLongTest(uint32_t bytes, const char* label) {
   const char* path = "/_sdlong.tmp";
   static uint8_t buf[512];
-  Serial.printf("SD prova lunga (%s): scrittura di %u KB...\n", label, (unsigned)(bytes / 1024));
+  Serial.printf("SD long test (%s): writing %u KB...\n", label, (unsigned)(bytes / 1024));
   File32 f = sdOpenWrite(path);
-  if (!f) { Serial.printf("SD prova lunga (%s): creazione FALLITA\n", label); sdCheckError("prova lunga"); return; }
+  if (!f) { Serial.printf("SD long test (%s): creation FAILED\n", label); sdCheckError("long test"); return; }
   uint32_t t0 = millis(), written = 0;
   bool ok = true;
   while (written < bytes) {
     for (size_t i = 0; i < sizeof buf; i++) buf[i] = (uint8_t)((written + i) * 31 + 7);
     if (f.write(buf, sizeof buf) != sizeof buf) {
-      Serial.printf("SD prova lunga (%s): scrittura FALLITA dopo %u byte\n", label, (unsigned)written);
+      Serial.printf("SD long test (%s): write FAILED after %u bytes\n", label, (unsigned)written);
       ok = false;
       break;
     }
@@ -615,7 +619,7 @@ __attribute__((unused)) static void sdLongTest(uint32_t bytes, const char* label
   f.close();
   uint32_t dt = millis() - t0;
   if (ok) {
-    Serial.printf("SD prova lunga (%s): scritti %u byte in %u ms (%u KB/s)\n", label, (unsigned)written,
+    Serial.printf("SD long test (%s): wrote %u bytes in %u ms (%u KB/s)\n", label, (unsigned)written,
                   (unsigned)dt, (unsigned)(dt ? written / dt : 0));
     f = sdOpenRead(path);
     uint32_t got = 0, bad = 0;
@@ -627,14 +631,14 @@ __attribute__((unused)) static void sdLongTest(uint32_t bytes, const char* label
       }
       f.close();
     }
-    Serial.printf("SD prova lunga (%s): riletti %u byte, diversi %u -> %s\n", label, (unsigned)got,
-                  (unsigned)bad, (got == written && bad == 0) ? "OK" : "ERRORE");
+    Serial.printf("SD long test (%s): read back %u bytes, different %u -> %s\n", label, (unsigned)got,
+                  (unsigned)bad, (got == written && bad == 0) ? "OK" : "ERROR");
   }
   sd.remove(path);
-  sdCheckError("prova lunga");
+  sdCheckError("long test");
 }
 
-// Segnali SPI piu' "morbidi": fronti lenti su SCK/MOSI/CS e pull-up su MISO.
+// "Softer" SPI signals: slow edges on SCK/MOSI/CS and pull-up on MISO.
 static void sdTunePins() {
 #if SD_SOFT_EDGES
   gpio_set_drive_capability((gpio_num_t)PIN_SD_SCK, GPIO_DRIVE_CAP_0);
@@ -650,25 +654,25 @@ static bool sdSetup() {
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdTunePins();
   sdOk = sd.begin(SdSpiConfig(PIN_SD_CS, SHARED_SPI | USER_SPI_BEGIN, SD_SPI_HZ, &SPI));
-  sdTunePins();   // la libreria riconfigura il pin CS: riapplica
-  Serial.printf("SD: SdFat, fronti morbidi %s, pull-up MISO %s\n", SD_SOFT_EDGES ? "si" : "no",
-                SD_MISO_PULLUP ? "si" : "no");
+  sdTunePins();   // the library reconfigures the CS pin: apply again
+  Serial.printf("SD: SdFat, soft edges %s, MISO pull-up %s\n", SD_SOFT_EDGES ? "yes" : "no",
+                SD_MISO_PULLUP ? "yes" : "no");
   if (sdOk) {
-    Serial.println("SD pronta");
+    Serial.println("SD ready");
     sdReport();
   } else {
     uint8_t code = sd.card()->errorCode();
-    Serial.printf("SD non trovata: errore 0x%02X (dato 0x%02X): ", code, sd.card()->errorData());
+    Serial.printf("SD not found: error 0x%02X (data 0x%02X): ", code, sd.card()->errorData());
     printSdErrorText(&Serial, code);
     Serial.println();
-    if (code == SD_CARD_ERROR_CMD59) {   // CMD59 = attivazione del CRC
+    if (code == SD_CARD_ERROR_CMD59) {   // CMD59 = CRC enable
 #if USE_SD_CRC
-      Serial.println("SD: questa scheda non accetta il CRC: in build_opt.h metti -DUSE_SD_CRC=0");
+      Serial.println("SD: this card does not accept CRC: put -DUSE_SD_CRC=0 in build_opt.h");
 #else
-      // Lo sketch e' compilato con il CRC spento, ma la libreria SdFat no: l'IDE ha riusato una
-      // copia compilata prima, quando build_opt.h diceva 2. Serve una ricompilazione completa.
-      Serial.println("SD: la libreria SdFat e' una copia compilata con il CRC acceso: ricompila da zero "
-                     "(es. cambia 'Core Debug Level' nel menu Strumenti e ricompila)");
+      // The sketch is compiled with CRC off, but the SdFat library is not: the IDE reused a copy
+      // compiled earlier, when build_opt.h said 2. A full rebuild is needed.
+      Serial.println("SD: the SdFat library is a copy compiled with CRC on: rebuild everything "
+                     "(e.g. change 'Core Debug Level' in the Tools menu and compile again)");
 #endif
     }
     sdErrorClear(sd.card(), 0);
@@ -700,15 +704,15 @@ static String firstWav() {
 }
 
 // ---------------------------------------------------------------------------
-// Riproduzione
+// Playback
 // ---------------------------------------------------------------------------
-// Legge un blocco dal WAV, lo converte in livelli 0/1 e lo mette nel buffer.
-// Ritorna false quando il file e' finito.
+// Reads a block from the WAV, converts it to 0/1 levels and puts it in the buffer.
+// Returns false when the file is over.
 static bool playFillOnce() {
   if (playBytesLeft == 0) return false;
   const uint16_t ba = curWav.blockAlign;
   size_t maxBytes = sizeof(ioBuf) - (sizeof(ioBuf) % ba);
-  if (tape::ringFree() < maxBytes / ba) return true;  // buffer pieno, riprova dopo
+  if (tape::ringFree() < maxBytes / ba) return true;  // buffer full, try again later
   size_t want = min((size_t)playBytesLeft, maxBytes);
   tape::setActivity(4);
   size_t got = curFile.read(ioBuf, want);
@@ -723,9 +727,9 @@ static bool playFillOnce() {
 }
 
 // ---------------------------------------------------------------------------
-// Download non bloccante: la risposta parte dal gestore web, poi il file viene inviato a
-// pezzi dal loop (dlService) con invii che non aspettano mai. Display, joystick e pagina
-// web restano attivi anche con un collegamento lento. Un download alla volta.
+// Non-blocking download: the response starts from the web handler, then the file is sent in
+// pieces from the loop (dlService) with sends that never wait. Display, joystick and web page
+// stay active even on a slow link. One download at a time.
 // ---------------------------------------------------------------------------
 static struct {
   bool active = false;
@@ -734,27 +738,27 @@ static struct {
   String name;
   size_t size = 0, sent = 0, bufLen = 0, bufOff = 0;
   uint32_t t0 = 0, lastProgress = 0, tRead = 0;
-  // diagnosi delle pause (nessun byte accettato dal collegamento per oltre 300 ms)
+  // pause diagnosis (no byte accepted by the link for over 300 ms)
   uint32_t calls = 0, stalls = 0, stallMs = 0, maxStall = 0, webMs = 0, webMax = 0, webInStall = 0;
 } dl;
 static uint8_t dlBuf[4096];
 static void dlAbort(const char* why);
 
 static bool startPlay(const String& name) {
-  if (!sdOk) { lastMsg = "Errore: SD non disponibile"; return false; }
-  dlAbort("avvio di PLAY");
-  if (!validExistingName(name)) { lastMsg = "Errore: nome file non valido"; return false; }
+  if (!sdOk) { lastMsg = "Error: SD card not available"; return false; }
+  dlAbort("PLAY started");
+  if (!validExistingName(name)) { lastMsg = "Error: invalid file name"; return false; }
   curFile = sdOpenRead("/" + name);
-  if (!curFile) { lastMsg = "Errore: impossibile aprire " + name; return false; }
+  if (!curFile) { lastMsg = "Error: cannot open " + name; return false; }
   if (!wavParse(curFile, curWav)) {
     curFile.close();
-    lastMsg = "Errore: " + name + " non e' un WAV PCM valido";
+    lastMsg = "Error: " + name + " is not a valid PCM WAV";
     return false;
   }
   if (curWav.sampleRate > PLAY_MAX_RATE) {
     curFile.close();
-    lastMsg = "Errore: frequenza " + String(curWav.sampleRate) + " Hz troppo alta (max " +
-              String(PLAY_MAX_RATE) + ", converti a 44100 Hz)";
+    lastMsg = "Error: sample rate " + String(curWav.sampleRate) + " Hz too high (max " +
+              String(PLAY_MAX_RATE) + ", convert to 44100 Hz)";
     return false;
   }
   curFile.seek(curWav.dataOffset);
@@ -771,14 +775,14 @@ static bool startPlay(const String& name) {
   if (!tape::startPlay(curWav.sampleRate)) {
     curFile.close();
     wifiResume();
-    lastMsg = "Errore: timer non disponibile";
+    lastMsg = "Error: timer not available";
     return false;
   }
   if (playBytesLeft == 0) tape::setEof();
   state = State::Playing;
   page = PAGE_PLAY;
   opStartMs = millis();
-  lastMsg = "Riproduzione di " + name;
+  lastMsg = "Playing " + name;
   Serial.println(lastMsg);
   return true;
 }
@@ -791,12 +795,12 @@ static void finishPlay(bool aborted) {
   wifiResume();
   char b[240];
   snprintf(b, sizeof b,
-           "%s %s (%.1f s). Underrun: %u, jitter max: %u us, freq. reale: %.0f Hz",
-           aborted ? "Riproduzione interrotta:" : "Riproduzione completata:", curName.c_str(),
+           "%s %s (%.1f s). Underruns: %u, max jitter: %u us, actual rate: %.0f Hz",
+           aborted ? "Playback stopped:" : "Playback finished:", curName.c_str(),
            st.samples / (float)curWav.sampleRate, (unsigned)st.underruns,
            (unsigned)st.maxJitterUs, st.effectiveRate);
   lastMsg = String(b) + ". " + gapReport(st);
-  uiSetNote(aborted ? "PLAY fermato" : "PLAY finito");
+  uiSetNote(aborted ? "PLAY stopped" : "PLAY done");
   Serial.println(lastMsg);
 }
 
@@ -808,14 +812,14 @@ static void servicePlay() {
 }
 
 // ---------------------------------------------------------------------------
-// Registrazione
+// Recording
 // ---------------------------------------------------------------------------
 static bool startRec() {
-  if (!sdOk) { lastMsg = "Errore: SD non disponibile"; return false; }
-  dlAbort("avvio di REC");
+  if (!sdOk) { lastMsg = "Error: SD card not available"; return false; }
+  dlAbort("REC started");
   curName = nextRecName();
   curFile = sdOpenWrite("/" + curName);
-  if (!curFile) { lastMsg = "Errore: impossibile creare " + curName; return false; }
+  if (!curFile) { lastMsg = "Error: cannot create " + curName; return false; }
   uint8_t h[44];
   wavMakeHeader(h, REC_SAMPLE_RATE, 0);
   curFile.write(h, sizeof h);
@@ -827,13 +831,13 @@ static bool startRec() {
     curFile.close();
     sd.remove(("/" + curName).c_str());
     wifiResume();
-    lastMsg = "Errore: timer non disponibile";
+    lastMsg = "Error: timer not available";
     return false;
   }
   state = State::RecArmed;
   page = PAGE_REC;
   opStartMs = millis();
-  lastMsg = "In attesa del segnale: avvia il salvataggio sul pocket";
+  lastMsg = "Waiting for the signal: start the save on the pocket";
   Serial.println(lastMsg);
   return true;
 }
@@ -869,9 +873,9 @@ static void finishRec(bool userStop) {
     sd.remove(("/" + curName).c_str());
     state = State::Idle;
     wifiResume();
-    lastMsg = userStop ? "Registrazione annullata (nessun segnale)"
-                       : "Registrazione annullata: nessun segnale entro il tempo limite";
-    uiSetNote("REC annullata");
+    lastMsg = userStop ? "Recording cancelled (no signal)"
+                       : "Recording cancelled: no signal within the time limit";
+    uiSetNote("REC cancelled");
     Serial.println(lastMsg);
     return;
   }
@@ -888,12 +892,12 @@ static void finishRec(bool userStop) {
   wifiResume();
   char b[240];
   snprintf(b, sizeof b,
-           "Registrato %s: %.1f s, %u fronti. Overrun: %u, jitter max: %u us, freq. reale: %.0f Hz",
+           "Recorded %s: %.1f s, %u edges. Overruns: %u, max jitter: %u us, actual rate: %.0f Hz",
            curName.c_str(), recDataBytes / (float)REC_SAMPLE_RATE, (unsigned)st.edges,
            (unsigned)st.overruns, (unsigned)st.maxJitterUs, st.effectiveRate);
   lastMsg = String(b) + ". " + gapReport(st);
   scanFiles();
-  uiSetNote("Salvato");
+  uiSetNote("Saved");
   Serial.println(lastMsg);
 }
 
@@ -902,7 +906,7 @@ static void serviceRec() {
   if (state == State::RecArmed) {
     if (st.started) {
       state = State::Recording;
-      lastMsg = "Registrazione in corso: " + curName;
+      lastMsg = "Recording: " + curName;
       Serial.println(lastMsg);
     } else if (millis() - opStartMs > (uint32_t)REC_ARM_TIMEOUT_S * 1000) {
       finishRec(false);
@@ -910,13 +914,13 @@ static void serviceRec() {
     return;
   }
   recDrain();
-  // Fine registrazione:
-  //  - linea tornata al livello di riposo (quello prima del primo fronte) e ferma da
-  //    REC_SILENCE_STOP_S secondi. Il TI-74 tiene la linea bassa per ~10 s prima e dopo
-  //    i dati: finche' resta bassa non e' "a riposo" e la registrazione continua.
-  //  - in ogni caso, linea ferma da REC_HOLD_STOP_S secondi (sicurezza).
-  // Lo stop per silenzio vale solo dopo REC_MIN_EDGES fronti: il PC-E500, aprendo CAS:,
-  // manda un impulso isolato (2 fronti) e i dati arrivano dopo una pausa di qualche secondo.
+  // End of recording:
+  //  - line back at its idle level (the level before the first edge) and steady for
+  //    REC_SILENCE_STOP_S seconds. The TI-74 holds the line low for ~10 s before and after
+  //    the data: while it stays low it is not "idle" and the recording goes on.
+  //  - in any case, line steady for REC_HOLD_STOP_S seconds (safety).
+  // The silence stop applies only after REC_MIN_EDGES edges: the PC-E500, when opening CAS:,
+  // sends an isolated pulse (2 edges) and the data come after a pause of a few seconds.
   uint32_t silent = st.samples - st.lastEdgeSample;
   bool atRest = tape::inputLevel() == st.preLevel;
   bool dataSeen = st.edges >= REC_MIN_EDGES;
@@ -927,7 +931,7 @@ static void serviceRec() {
 }
 
 // ---------------------------------------------------------------------------
-// Comandi (da web o pulsanti)
+// Commands (from the web page or the buttons)
 // ---------------------------------------------------------------------------
 static void stopCurrent() {
   if (state == State::Playing) finishPlay(true);
@@ -939,10 +943,10 @@ static void runPendingCmd() {
   pendingCmd = Cmd::None;
   switch (c) {
     case Cmd::Play:
-      if (state == State::Idle && !startPlay(pendingFile)) uiSetNote("Errore PLAY");
+      if (state == State::Idle && !startPlay(pendingFile)) uiSetNote("PLAY error");
       break;
     case Cmd::Rec:
-      if (state == State::Idle && !startRec()) uiSetNote("Errore REC");
+      if (state == State::Idle && !startRec()) uiSetNote("REC error");
       break;
     case Cmd::Stop: stopCurrent(); break;
     default: break;
@@ -954,7 +958,7 @@ struct Button {
   bool stable = true, lastRead = true;
   uint32_t changed = 0;
   explicit Button(int p) : pin(p) {}
-  bool pressed() {  // true sul fronte di pressione
+  bool pressed() {  // true on the press edge
     if (pin < 0) return false;
     bool r = digitalRead(pin);
     if (r != lastRead) { lastRead = r; changed = millis(); }
@@ -969,13 +973,13 @@ static Button btnPlay(PIN_BTN_PLAY), btnRec(PIN_BTN_REC);
 static Button btnUp(PIN_BTN_UP), btnDown(PIN_BTN_DOWN);
 
 // ---------------------------------------------------------------------------
-// Display: lista dei file e schermate di stato
+// Display: file list and status screens
 // ---------------------------------------------------------------------------
-static std::vector<String> fileList;   // file WAV sulla SD, in ordine alfabetico
-static int selIdx = -1;                // file selezionato nella lista
-static float selDur = -1;              // durata del file selezionato (s)
+static std::vector<String> fileList;   // WAV files on the SD card, in alphabetical order
+static int selIdx = -1;                // file selected in the list
+static float selDur = -1;              // duration of the selected file (s)
 static bool uiDirty = true;
-static String uiNote;                  // messaggio breve dopo un'operazione
+static String uiNote;                  // short message after an operation
 static uint32_t uiNoteUntil = 0;
 
 static void uiSetNote(const String& n) {
@@ -1002,7 +1006,7 @@ static void selectIndex(int i) {
   uiDirty = true;
 }
 
-// Rilegge l'elenco dei WAV dalla SD (dopo caricamenti, registrazioni, ecc.)
+// Reads the WAV list from the SD card again (after uploads, recordings, etc.)
 static void scanFiles() {
   fileList.clear();
   if (sdOk) {
@@ -1028,12 +1032,12 @@ static void scanFiles() {
   if (found >= 0) selectIndex(found);
   else if (!fileList.empty()) selectIndex(0);
   else { selIdx = -1; selDur = -1; }
-  sdUpdateSpace();   // dopo ogni scrittura o cancellazione (legge tutta la FAT: ~180 ms)
-  updateRecInfo();   // prossimo nome di registrazione e spazio libero
+  sdUpdateSpace();   // after every write or delete (reads the whole FAT: ~180 ms)
+  updateRecInfo();   // next recording name and free space
   uiDirty = true;
 }
 
-static String recNextName;    // prossimo file di registrazione (schermata REC)
+static String recNextName;    // next recording file (REC screen)
 static uint32_t sdFreeMB = 0;
 
 static String nextRecName();
@@ -1064,16 +1068,16 @@ static String fmtTime(float sec) {
 }
 
 static String ipText() {
-  if (wifiSuspended) return "Wi-Fi sospeso";
+  if (wifiSuspended) return "Wi-Fi paused";
   if ((WiFi.getMode() & WIFI_MODE_STA) && WiFi.status() == WL_CONNECTED) return WiFi.localIP().toString();
-  // Access point di riserva: alterna la scritta all'indirizzo (che con l'indirizzo fisso e'
-  // uguale a quello della rete di casa, ma non e' raggiungibile dalla rete di casa)
+  // Fallback access point: alternate the label with the address (with a static address it is
+  // the same as on the home network, but it cannot be reached from the home network)
   if (WiFi.getMode() & WIFI_MODE_AP)
     return ((millis() / 2000) % 2) ? String("Access point") : WiFi.softAPIP().toString();
-  return "Wi-Fi assente";
+  return "No Wi-Fi";
 }
 
-// Qualita' del segnale Wi-Fi per il display: 0..4 tacche, -1 access point, -2 Wi-Fi spento
+// Wi-Fi signal quality for the display: 0..4 bars, -1 access point, -2 Wi-Fi off
 static int8_t sigLevel = -2;
 static int sigRssi = 0;
 static void sigUpdate() {
@@ -1091,14 +1095,14 @@ static void sigUpdate() {
   if (lv != sigLevel) { sigLevel = lv; uiDirty = true; }
 }
 
-// Tacche al centro della riga 5, tra "<REC" e "PLAY>" (pixel x 24..53, y 40..47)
+// Bars in the middle of row 5, between "<REC" and "PLAY>" (pixels x 24..53, y 40..47)
 static void drawSignal() {
   if (sigLevel == -1) { lcd::text(5, 5, "AP"); return; }
   if (sigLevel == -2) { lcd::text(5, 5, "--"); return; }
   static const uint8_t hgt[4] = {2, 3, 5, 7};
   for (int i = 0; i < 4; i++) {
     int x0 = 30 + i * 5;
-    int h = (i < sigLevel) ? hgt[i] : 1;   // tacca vuota: solo la base
+    int h = (i < sigLevel) ? hgt[i] : 1;   // empty bar: base only
     for (int x = x0; x < x0 + 3; x++)
       for (int y = 47; y > 47 - h; y--) lcd::invertPixel(x, y);
   }
@@ -1109,14 +1113,14 @@ static void uiHeader(const String& t) {
   lcd::textCenter(0, t.c_str(), true);
 }
 
-// Schermata immediata per le operazioni che bloccano il programma (es. copia su SD)
+// Immediate screen for operations that block the program (e.g. Wi-Fi reconnection)
 static void uiBusy(const char* line1, const String& line2) {
   if (!lcd::ok()) return;
   lcd::clear();
   uiHeader("* PocketTape *");
   lcd::textCenter(2, line1);
   lcd::textCenter(3, shortName(line2).c_str());
-  lcd::textCenter(5, "attendere...");
+  lcd::textCenter(5, "please wait");
   lcdFlush();
 }
 
@@ -1125,7 +1129,7 @@ static void uiDraw() {
   static uint32_t last = 0;
   static bool lastBeat = false;
   uint32_t now = millis();
-  bool beat = (now % 2000) < 250;           // battito: 250 ms ogni 2 s
+  bool beat = (now % 2000) < 250;           // heartbeat: 250 ms every 2 s
   if (beat != lastBeat) { lastBeat = beat; uiDirty = true; }
   if (!uiDirty && now - last < 250) return;
   last = now;
@@ -1135,7 +1139,7 @@ static void uiDraw() {
   tape::Stats st = tape::stats();
   char b[32];
   if (dl.active) {
-    // Schermata di download: nome, avanzamento e velocita'. Il joystick e' ignorato.
+    // Download screen: name, progress and speed. The joystick is ignored.
     uiHeader("DOWNLOAD");
     lcd::text(0, 2, shortName(dl.name).c_str());
     snprintf(b, sizeof b, "%lu/%luKB", (unsigned long)(dl.sent / 1024), (unsigned long)(dl.size / 1024));
@@ -1148,25 +1152,25 @@ static void uiDraw() {
     case State::Idle:
       if (page == PAGE_HOME) {
         uiHeader("* PocketTape *");
-        lcd::fillRow(1, true);            // riga dell'indirizzo IP in negativo
+        lcd::fillRow(1, true);            // IP address row in reverse video
         lcd::textCenter(1, ipText().c_str(), true);
-        snprintf(b, sizeof b, "File WAV: %d", (int)fileList.size());
-        lcd::text(0, 2, sdOk ? b : "SD assente");
+        snprintf(b, sizeof b, "WAV files: %d", (int)fileList.size());
+        lcd::text(0, 2, sdOk ? b : "No SD card");
         if (sdOk) {
-          snprintf(b, sizeof b, "Libero %luMB", (unsigned long)sdFreeMB);
+          snprintf(b, sizeof b, "Free %luMB", (unsigned long)sdFreeMB);
           lcd::text(0, 3, b);
         }
         if (now < uiNoteUntil) lcd::text(0, 4, uiNote.c_str());
-        lcd::hline(39);                   // separatore sopra i comandi (ottavo pixel della riga 4)
-        lcd::text(0, 5, "<REC", true);    // indicazioni di navigazione in negativo
+        lcd::hline(39);                   // separator above the commands (eighth pixel of row 4)
+        lcd::text(0, 5, "<REC", true);    // navigation hints in reverse video
         lcd::text(9, 5, "PLAY>", true);
-        drawSignal();                     // qualita' del segnale Wi-Fi tra i due comandi
+        drawSignal();                     // Wi-Fi signal quality between the two commands
       } else if (page == PAGE_PLAY) {
         uiHeader("< PLAY");
         if (!sdOk) {
-          lcd::textCenter(2, "SD assente");
+          lcd::textCenter(2, "No SD card");
         } else if (fileList.empty()) {
-          lcd::textCenter(2, "Nessun WAV");
+          lcd::textCenter(2, "No WAV files");
         } else {
           int n = (int)fileList.size();
           int top = selIdx - 1;
@@ -1179,7 +1183,7 @@ static void uiDraw() {
             lcd::text(0, 1 + r, shortName(fileList[i]).c_str(), sel);
           }
         }
-        lcd::hline(31);                   // separatore sopra posizione e durata (ottavo pixel della riga 3)
+        lcd::hline(31);                   // separator above position and duration (eighth pixel of row 3)
         if (now < uiNoteUntil) {
           lcd::text(0, 4, uiNote.c_str());
         } else if (selIdx >= 0) {
@@ -1190,32 +1194,32 @@ static void uiDraw() {
             lcd::text(lcd::COLS - (int)t.length(), 4, t.c_str());
           }
         }
-        lcd::text(0, 5, "OK = avvia");
+        lcd::text(0, 5, "OK = play");
       } else {  // PAGE_REC
         uiHeader("REC >");
         if (!sdOk) {
-          lcd::textCenter(2, "SD assente");
+          lcd::textCenter(2, "No SD card");
         } else {
-          lcd::text(0, 1, "Prossimo file:");
+          lcd::text(0, 1, "Next file:");
           lcd::text(0, 2, shortName(recNextName).c_str());
-          snprintf(b, sizeof b, "Libero %luMB", (unsigned long)sdFreeMB);
+          snprintf(b, sizeof b, "Free %luMB", (unsigned long)sdFreeMB);
           lcd::text(0, 3, b);
         }
         if (now < uiNoteUntil) lcd::text(0, 4, uiNote.c_str());
-        lcd::hline(39);                   // separatore sopra il comando (ottavo pixel della riga 4)
-        lcd::text(0, 5, "OK = registra");
+        lcd::hline(39);                   // separator above the command (eighth pixel of row 4)
+        lcd::text(0, 5, "OK = record");
       }
       break;
     case State::RecArmed:
       uiHeader("REC");
-      lcd::textCenter(2, "Attendo il");
-      lcd::textCenter(3, "segnale...");
-      lcd::text(0, 5, "OK = annulla");
+      lcd::textCenter(2, "Waiting for");
+      lcd::textCenter(3, "signal...");
+      lcd::text(0, 5, "OK = cancel");
       break;
     case State::Recording:
       uiHeader("REC " + fmtTime(st.samples / (float)REC_SAMPLE_RATE));
       lcd::text(0, 2, shortName(curName).c_str());
-      snprintf(b, sizeof b, "fronti %lu", (unsigned long)st.edges);
+      snprintf(b, sizeof b, "edges %lu", (unsigned long)st.edges);
       lcd::text(0, 3, b);
       if (st.overruns) lcd::text(0, 4, "OVERRUN!");
       lcd::text(0, 5, "OK = stop");
@@ -1232,7 +1236,7 @@ static void uiDraw() {
       break;
     }
   }
-  // Battito: un quadratino 4x4 in alto a sinistra si inverte per 250 ms ogni 2 s
+  // Heartbeat: a 4x4 square at the top left is inverted for 250 ms every 2 s
   if (beat)
     for (int y = 0; y < 4; y++)
       for (int x = 0; x < 4; x++) lcd::invertPixel(x, y);
@@ -1240,8 +1244,8 @@ static void uiDraw() {
 }
 
 // ---------------------------------------------------------------------------
-// Joystick: due assi analogici trasformati in "tasti", con isteresi e
-// ripetizione automatica su SU/GIU' tenendo il joystick spostato.
+// Joystick: two analog axes turned into "keys", with hysteresis and auto-repeat on
+// UP/DOWN while the joystick is held.
 // ---------------------------------------------------------------------------
 #if JOY_ENABLED
 static int joyCx = 2048, joyCy = 2048;
@@ -1259,18 +1263,18 @@ static void joyBegin() {
   pinMode(PIN_JOY_SW, INPUT_PULLUP);
   analogReadResolution(12);
   long sx = 0, sy = 0;
-  for (int i = 0; i < 16; i++) {   // posizione di riposo: non toccare il joystick all'avvio
+  for (int i = 0; i < 16; i++) {   // rest position: do not touch the joystick at boot
     sx += analogRead(PIN_JOY_X);
     sy += analogRead(PIN_JOY_Y);
     delay(2);
   }
   joyCx = (int)(sx / 16);
   joyCy = (int)(sy / 16);
-  Serial.printf("Joystick: centro X=%d Y=%d (VRx GPIO%d, VRy GPIO%d, SW GPIO%d)\n", joyCx, joyCy,
+  Serial.printf("Joystick: center X=%d Y=%d (VRx GPIO%d, VRy GPIO%d, SW GPIO%d)\n", joyCx, joyCy,
                 PIN_JOY_X, PIN_JOY_Y, PIN_JOY_SW);
 }
 
-// Stato di un asse con isteresi
+// State of one axis, with hysteresis
 static int8_t joyAxis(int v, int center, int8_t prev, bool invert) {
   int d = v - center;
   if (invert) d = -d;
@@ -1282,9 +1286,9 @@ static int8_t joyAxis(int v, int center, int8_t prev, bool invert) {
 static void joyService(bool& up, bool& down, bool& left, bool& right, bool& ok) {
   ok = joySw.pressed();
   uint32_t now = millis();
-  // Durante REC e PLAY niente letture analogiche: ogni analogRead blocca gli interrupt per
-  // decine di microsecondi e fa perdere campioni del nastro (misurato: 8 letture ogni 20 ms
-  // = 400 gruppi di campioni persi al secondo). In quel momento serve solo la pressione (STOP).
+  // No analog reads during REC and PLAY: every analogRead blocks interrupts for tens of
+  // microseconds and loses tape samples (measured: 8 reads every 20 ms = 400 groups of lost
+  // samples per second). At that time only the press (STOP) is needed.
   if (state != State::Idle) {
     joyX = joyY = 0;
     return;
@@ -1298,19 +1302,19 @@ static void joyService(bool& up, bool& down, bool& left, bool& right, bool& ok) 
     joyX = x;
     if (x > 0) right = true;
     if (x < 0) left = true;
-    Serial.printf("Joystick: %s (X=%d Y=%d)\n", x > 0 ? "DESTRA" : x < 0 ? "SINISTRA" : "X al centro", rx, ry);
+    Serial.printf("Joystick: %s (X=%d Y=%d)\n", x > 0 ? "RIGHT" : x < 0 ? "LEFT" : "X centered", rx, ry);
   }
   if (y != joyY) {
     joyY = y;
     if (y < 0) up = true;
     if (y > 0) down = true;
     joyHoldStart = now;
-    joyNextRepeat = now + 450;   // prima ripetizione dopo 0,45 s
-    Serial.printf("Joystick: %s (X=%d Y=%d)\n", y < 0 ? "SU" : y > 0 ? "GIU'" : "Y al centro", rx, ry);
+    joyNextRepeat = now + 450;   // first repeat after 0.45 s
+    Serial.printf("Joystick: %s (X=%d Y=%d)\n", y < 0 ? "UP" : y > 0 ? "DOWN" : "Y centered", rx, ry);
   } else if (y != 0 && (int32_t)(now - joyNextRepeat) >= 0) {
     if (y < 0) up = true;
     else down = true;
-    joyNextRepeat = now + ((now - joyHoldStart) > 2000 ? 60 : 150);  // poi piu' veloce
+    joyNextRepeat = now + ((now - joyHoldStart) > 2000 ? 60 : 150);  // then faster
   }
 }
 #endif
@@ -1328,15 +1332,15 @@ static void handleButtons() {
   evLeft = jLeft;
   evRight = jRight;
 #endif
-  if (dl.active) return;   // durante il download joystick e pulsanti non fanno nulla
-  // Durante REC o PLAY: il pulsante ferma, destra/sinistra sono bloccati
+  if (dl.active) return;   // during a download joystick and buttons do nothing
+  // During REC or PLAY: the button stops, left/right are locked
   if (state != State::Idle) {
     if (evOk || evRecBtn) pendingCmd = Cmd::Stop;
     return;
   }
   if (evLeft && page > PAGE_REC) setPage(page - 1);
   if (evRight && page < PAGE_PLAY) setPage(page + 1);
-  if (evRecBtn) {               // pulsante REC separato (se usato): registra subito
+  if (evRecBtn) {               // separate REC button (if used): record at once
     setPage(PAGE_REC);
     pendingCmd = Cmd::Rec;
     return;
@@ -1349,7 +1353,7 @@ static void handleButtons() {
     if (evOk) {
       pendingFile = selectedFile.length() ? selectedFile : firstWav();
       if (pendingFile.length()) pendingCmd = Cmd::Play;
-      else uiSetNote("Nessun WAV");
+      else uiSetNote("No WAV files");
     }
   } else if (page == PAGE_REC) {
     if (evOk) pendingCmd = Cmd::Rec;
@@ -1412,9 +1416,9 @@ static void handleStatus() {
 }
 
 static void handleList() {
-  if (!sdOk) { sendResult(false, "SD non disponibile"); return; }
+  if (!sdOk) { sendResult(false, "SD card not available"); return; }
   File32 root = sd.open("/", O_RDONLY);
-  if (!root) { sendResult(false, "SD non leggibile"); return; }
+  if (!root) { sendResult(false, "SD card not readable"); return; }
   String j = "[";
   bool first = true;
   File32 f;
@@ -1442,17 +1446,17 @@ static void handleList() {
 
 static void handlePlay() {
   String n = server.arg("f");
-  if (state != State::Idle) { sendResult(false, "Occupato: premi prima STOP"); return; }
-  if (!validExistingName(n) || !sd.exists(("/" + n).c_str())) { sendResult(false, "File non trovato"); return; }
+  if (state != State::Idle) { sendResult(false, "Busy: press STOP first"); return; }
+  if (!validExistingName(n) || !sd.exists(("/" + n).c_str())) { sendResult(false, "File not found"); return; }
   pendingFile = n;
   pendingCmd = Cmd::Play;
-  sendResult(true, "Avvio riproduzione di " + n);
+  sendResult(true, "Starting playback of " + n);
 }
 
 static void handleRec() {
-  if (state != State::Idle) { sendResult(false, "Occupato: premi prima STOP"); return; }
+  if (state != State::Idle) { sendResult(false, "Busy: press STOP first"); return; }
   pendingCmd = Cmd::Rec;
-  sendResult(true, "Registrazione armata");
+  sendResult(true, "Recording armed");
 }
 
 static void handleStop() {
@@ -1462,72 +1466,72 @@ static void handleStop() {
 
 static void handleSelect() {
   String n = server.arg("f");
-  if (!validExistingName(n)) { sendResult(false, "Nome non valido"); return; }
+  if (!validExistingName(n)) { sendResult(false, "Invalid name"); return; }
   selectedFile = n;
   prefs.putString("sel", n);
   for (size_t i = 0; i < fileList.size(); i++) if (fileList[i] == n) selectIndex((int)i);
-  sendResult(true, "Selezionato " + n + " (tasto PLAY)");
+  sendResult(true, "Selected " + n + " (PLAY button)");
 }
 
 static void handleDelete() {
   String n = server.arg("f");
-  if (state != State::Idle) { sendResult(false, "Occupato"); return; }
-  if (!validExistingName(n)) { sendResult(false, "Nome non valido"); return; }
-  if (dl.active && dl.name == n) { sendResult(false, "Download in corso"); return; }
+  if (state != State::Idle) { sendResult(false, "Busy"); return; }
+  if (!validExistingName(n)) { sendResult(false, "Invalid name"); return; }
+  if (dl.active && dl.name == n) { sendResult(false, "Download in progress"); return; }
   bool ok = sd.remove(("/" + n).c_str());
   if (ok && selectedFile == n) { selectedFile = ""; prefs.putString("sel", ""); }
   if (ok) scanFiles();
-  sendResult(ok, ok ? "Cancellato " + n : "Impossibile cancellare " + n);
+  sendResult(ok, ok ? "Deleted " + n : "Cannot delete " + n);
 }
 
 static void handleRename() {
   String from = server.arg("f");
   String to = sanitizeName(server.arg("to"));
-  if (state != State::Idle) { sendResult(false, "Occupato"); return; }
-  if (!validExistingName(from) || to.length() == 0) { sendResult(false, "Nome non valido (serve .wav)"); return; }
-  if (sd.exists(("/" + to).c_str())) { sendResult(false, "Esiste gia' " + to); return; }
-  if (dl.active && dl.name == from) { sendResult(false, "Download in corso"); return; }
+  if (state != State::Idle) { sendResult(false, "Busy"); return; }
+  if (!validExistingName(from) || to.length() == 0) { sendResult(false, "Invalid name (.wav needed)"); return; }
+  if (sd.exists(("/" + to).c_str())) { sendResult(false, "Already exists: " + to); return; }
+  if (dl.active && dl.name == from) { sendResult(false, "Download in progress"); return; }
   bool ok = sd.rename(("/" + from).c_str(), ("/" + to).c_str());
   if (ok) {
     if (selectedFile == from) selectedFile = to;
     scanFiles();
   }
-  sendResult(ok, ok ? "Rinominato in " + to : "Rinomina fallita");
+  sendResult(ok, ok ? "Renamed to " + to : "Rename failed");
 }
 
 
 static void dlFinish(const char* why) {
   uint32_t ms = millis() - dl.t0;
-  Serial.printf("Download %s: %u di %u byte in %u ms (%u KB/s; lettura SD %u ms)%s%s, AP %s canale %d, "
-                "segnale %d dBm, heap minimo %u\n",
+  Serial.printf("Download %s: %u of %u bytes in %u ms (%u KB/s; SD read %u ms)%s%s, AP %s channel %d, "
+                "signal %d dBm, min heap %u\n",
                 dl.name.c_str(), (unsigned)dl.sent, (unsigned)dl.size, (unsigned)ms,
-                ms ? (unsigned)(dl.sent / ms) : 0, (unsigned)dl.tRead, why ? " INTERROTTO: " : "",
+                ms ? (unsigned)(dl.sent / ms) : 0, (unsigned)dl.tRead, why ? " ABORTED: " : "",
                 why ? why : "", WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), WiFi.RSSI(),
                 (unsigned)ESP.getMinFreeHeap());
-  Serial.printf("  pause oltre 300 ms: %u, in totale %u ms, la piu' lunga %u ms; pagina web: %u ms in "
-                "totale, max %u ms per richiesta\n",
+  Serial.printf("  pauses over 300 ms: %u, total %u ms, longest %u ms; web page: %u ms "
+                "total, max %u ms per request\n",
                 (unsigned)dl.stalls, (unsigned)dl.stallMs, (unsigned)dl.maxStall, (unsigned)dl.webMs,
                 (unsigned)dl.webMax);
-  // lo stesso riepilogo anche nella pagina web, per chi non ha il monitor seriale
+  // the same summary on the web page too, for those without a serial monitor
   char b[280];
-  snprintf(b, sizeof b, "Download %s: %u KB in %.1f s (%u KB/s)%s%s. Pause oltre 300 ms: %u, totale %.1f s, "
-           "la piu' lunga %.1f s; pagina web max %u ms; AP %s, segnale %d dBm",
+  snprintf(b, sizeof b, "Download %s: %u KB in %.1f s (%u KB/s)%s%s. Pauses over 300 ms: %u, total %.1f s, "
+           "longest %.1f s; web page max %u ms; AP %s, signal %d dBm",
            dl.name.c_str(), (unsigned)(dl.sent / 1024), ms / 1000.0f, ms ? (unsigned)(dl.sent / ms) : 0,
-           why ? ", INTERROTTO: " : "", why ? why : "", (unsigned)dl.stalls, dl.stallMs / 1000.0f,
+           why ? ", ABORTED: " : "", why ? why : "", (unsigned)dl.stalls, dl.stallMs / 1000.0f,
            dl.maxStall / 1000.0f, (unsigned)dl.webMax, WiFi.BSSIDstr().c_str(), WiFi.RSSI());
   lastMsg = b;
   dl.file.close();
   dl.client.stop();
   dl.active = false;
   setPage(PAGE_HOME);
-  uiSetNote(why ? "DL interrotto" : "Download OK");
+  uiSetNote(why ? "DL aborted" : "Download OK");
 }
 
 static void dlService() {
   if (!dl.active) return;
-  if (!dl.client.connected()) { dlFinish("il browser ha chiuso"); return; }
+  if (!dl.client.connected()) { dlFinish("the browser closed the connection"); return; }
   dl.calls++;
-  // al massimo ~20 ms per giro del loop
+  // at most ~20 ms per loop pass
   uint32_t start = millis();
   while (millis() - start < 20) {
     if (dl.bufOff >= dl.bufLen) {
@@ -1535,7 +1539,7 @@ static void dlService() {
       uint32_t a = millis();
       int r = dl.file.read(dlBuf, sizeof dlBuf);
       dl.tRead += millis() - a;
-      if (r <= 0) { dlFinish("errore di lettura SD"); return; }
+      if (r <= 0) { dlFinish("SD read error"); return; }
       dl.bufLen = r;
       dl.bufOff = 0;
     }
@@ -1553,13 +1557,13 @@ static void dlService() {
       dl.sent += w;
       dl.lastProgress = now;
     } else if (w < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
-      dlFinish("errore di rete");
+      dlFinish("network error");
       return;
     } else {
-      break;   // buffer di invio pieno: si riprova al prossimo giro
+      break;   // send buffer full: try again on the next pass
     }
   }
-  if (millis() - dl.lastProgress > 30000) dlFinish("nessun progresso per 30 s");
+  if (millis() - dl.lastProgress > 30000) dlFinish("no progress for 30 s");
 }
 
 static void dlAbort(const char* why) {
@@ -1568,17 +1572,17 @@ static void dlAbort(const char* why) {
 
 static void handleDownload() {
   String n = server.arg("f");
-  if (!validExistingName(n)) { server.send(400, "text/plain", "nome non valido"); return; }
-  if (state != State::Idle) { server.send(409, "text/plain", "nastro in uso: riprova alla fine"); return; }
-  if (dl.active) { server.send(503, "text/plain", "un altro download e' in corso"); return; }
-  dl.file = sdOpenRead("/" + n);   // aperto direttamente: un File32 non si copia
-  if (!dl.file) { server.send(404, "text/plain", "non trovato"); return; }
+  if (!validExistingName(n)) { server.send(400, "text/plain", "invalid name"); return; }
+  if (state != State::Idle) { server.send(409, "text/plain", "tape in use: try again when it ends"); return; }
+  if (dl.active) { server.send(503, "text/plain", "another download is in progress"); return; }
+  dl.file = sdOpenRead("/" + n);   // opened directly: a File32 cannot be copied
+  if (!dl.file) { server.send(404, "text/plain", "not found"); return; }
   dl.size = dl.file.size();
   server.setContentLength(dl.size);
   server.sendHeader("Content-Disposition", "attachment; filename=\"" + n + "\"");
   server.send(200, "audio/wav", "");
-  dl.client = server.client();   // copia: il collegamento resta aperto dopo il gestore
-  dl.client.setNoDelay(false);   // Nagle attivo (pacchetti pieni): misurato piu' veloce senza
+  dl.client = server.client();   // copy: the connection stays open after the handler
+  dl.client.setNoDelay(false);   // Nagle on (full packets): measured faster than without
   dl.name = n;
   dl.sent = dl.bufLen = dl.bufOff = 0;
   dl.t0 = dl.lastProgress = millis();
@@ -1588,14 +1592,14 @@ static void handleDownload() {
 }
 
 // ---------------------------------------------------------------------------
-// Caricamento via web: scritto direttamente sulla SD, con il Wi-Fi acceso (SdFat).
+// Web upload: written straight to the SD card, with Wi-Fi on (SdFat).
 // ---------------------------------------------------------------------------
 
 static File32 upFile;
 static String upName, upErr;
 static uint32_t upBytes = 0;
 
-// Spazio disponibile per un caricamento (valore aggiornato dopo ogni scrittura o cancellazione)
+// Space available for an upload (value updated after every write or delete)
 static uint32_t uploadMax() {
   if (!sdOk) return 0;
   uint64_t margin = 64 * 1024;
@@ -1604,10 +1608,10 @@ static uint32_t uploadMax() {
 }
 
 static uint32_t upStartMs = 0;
-static uint32_t upTotal = 0;      // dimensione prevista (Content-Length, circa)
+static uint32_t upTotal = 0;      // expected size (Content-Length, approximately)
 static uint32_t upLastDraw = 0;
 
-// Schermata durante il caricamento dal web (il loop e' fermo: si disegna da qui)
+// Screen during a web upload (the loop is stopped: drawn from here)
 static void uiUpload(bool force) {
   if (!lcd::ok()) return;
   uint32_t now = millis();
@@ -1615,17 +1619,17 @@ static void uiUpload(bool force) {
   upLastDraw = now;
   char b[32];
   lcd::clear();
-  uiHeader("CARICAMENTO");
+  uiHeader("UPLOAD");
   lcd::text(0, 2, shortName(upName).c_str());
   if (upTotal > 0) snprintf(b, sizeof b, "%lu/%luKB", (unsigned long)(upBytes / 1024), (unsigned long)(upTotal / 1024));
   else snprintf(b, sizeof b, "%lu KB", (unsigned long)(upBytes / 1024));
   lcd::text(0, 3, b);
   lcd::bar(4, upTotal > 0 ? upBytes / (float)upTotal : 0);
-  lcd::text(0, 5, "attendere...");
+  lcd::text(0, 5, "please wait");
   lcdFlush();
 }
 
-// Fine caricamento (riuscito o no): torna alla schermata centrale
+// End of upload (successful or not): back to the home screen
 static void uiUploadEnd(const char* note) {
   setPage(PAGE_HOME);
   uiSetNote(note);
@@ -1639,35 +1643,35 @@ static void handleUploadData() {
     upStartMs = millis();
     upTotal = 0;
     upName = sanitizeName(up.filename);
-    if (state != State::Idle) upErr = "Occupato: riprova tra qualche secondo";
-    else if (!sdOk) upErr = "SD non disponibile";
-    else if (upName.length() == 0) upErr = "Sono accettati solo file .wav";
-    else if (dl.active && dl.name == upName) upErr = "Download in corso di questo file";
+    if (state != State::Idle) upErr = "Busy: try again in a few seconds";
+    else if (!sdOk) upErr = "SD card not available";
+    else if (upName.length() == 0) upErr = "Only .wav files are accepted";
+    else if (dl.active && dl.name == upName) upErr = "This file is being downloaded";
     else {
       int len = server.clientContentLength();
       upTotal = len > 0 ? (uint32_t)len : 0;
       uint32_t freeB = uploadMax();
       if (len > 0 && (uint32_t)len > freeB + 1024) {
-        upErr = "File troppo grande: " + String(len / 1024) + " KB, liberi " + String(freeB / 1024) + " KB";
+        upErr = "File too large: " + String(len / 1024) + " KB, free " + String(freeB / 1024) + " KB";
       } else {
         upFile = sdOpenWrite("/" + upName);
-        if (!upFile) upErr = "Impossibile creare il file su SD";
+        if (!upFile) upErr = "Cannot create the file on the SD card";
       }
     }
-    Serial.printf("Upload: inizio \"%s\" -> \"%s\": %s\n", up.filename.c_str(), upName.c_str(),
-                  upErr.length() ? upErr.c_str() : "scrittura diretta su SD");
-    if (upErr.length()) { sdCheckError("caricamento"); uiUploadEnd("Errore carica"); }
+    Serial.printf("Upload: start \"%s\" -> \"%s\": %s\n", up.filename.c_str(), upName.c_str(),
+                  upErr.length() ? upErr.c_str() : "direct write to SD");
+    if (upErr.length()) { sdCheckError("upload"); uiUploadEnd("Upload error"); }
     else uiUpload(true);
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (upFile) {
       size_t w = sdWrite(upFile, up.buf, up.currentSize);
       if (w != up.currentSize) {
-        upErr = "Scrittura su SD fallita dopo " + String(upBytes + w) + " byte";
+        upErr = "SD write failed after " + String(upBytes + w) + " bytes";
         upFile.close();
         sd.remove(("/" + upName).c_str());
         Serial.printf("Upload: %s\n", upErr.c_str());
-        sdCheckError("caricamento");
-        uiUploadEnd("Errore carica");
+        sdCheckError("upload");
+        uiUploadEnd("Upload error");
       } else {
         upBytes += w;
         uiUpload(false);
@@ -1682,30 +1686,30 @@ static void handleUploadData() {
         if (chk) chk.close();
         float secs = (millis() - upStartMs) / 1000.0f;
         if (sz != upBytes) {
-          upErr = "Dimensione errata su SD: attesi " + String(upBytes) + " byte, trovati " + String(sz);
+          upErr = "Wrong size on SD: expected " + String(upBytes) + " bytes, found " + String(sz);
           sd.remove(("/" + upName).c_str());
-          lastMsg = "Errore nel caricamento di " + upName + ": " + upErr;
-          uiSetNote("Errore carica");
+          lastMsg = "Error uploading " + upName + ": " + upErr;
+          uiSetNote("Upload error");
         } else {
-          lastMsg = "Caricato " + upName + " (" + String(upBytes / 1024) + " KB in " + String(secs, 1) + " s, " +
+          lastMsg = "Uploaded " + upName + " (" + String(upBytes / 1024) + " KB in " + String(secs, 1) + " s, " +
                     String(secs > 0 ? (uint32_t)(upBytes / 1024 / secs) : 0) + " KB/s)";
-          uiSetNote("Caricato");
+          uiSetNote("Uploaded");
         }
-        sdCheckError("caricamento");
+        sdCheckError("upload");
         scanFiles();
         Serial.println(upErr.length() ? lastMsg : "Upload: " + lastMsg);
-        Serial.printf("Upload: AP %s canale %d, segnale %d dBm, heap minimo %u, errori SD %u\n",
+        Serial.printf("Upload: AP %s channel %d, signal %d dBm, min heap %u, SD errors %u\n",
                       WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), WiFi.RSSI(), (unsigned)ESP.getMinFreeHeap(),
                       (unsigned)sdErrCount);
       }
-      setPage(PAGE_HOME);   // la nota (Caricato / Errore) e' gia' impostata sopra
+      setPage(PAGE_HOME);   // the note (Uploaded / error) is already set above
     }
   } else if (up.status == UPLOAD_FILE_ABORTED) {
     if (upFile) upFile.close();
     sd.remove(("/" + upName).c_str());
-    upErr = "Caricamento interrotto";
-    Serial.printf("Upload: interrotto dopo %u byte\n", (unsigned)upBytes);
-    uiUploadEnd("Interrotto");
+    upErr = "Upload aborted";
+    Serial.printf("Upload: aborted after %u bytes\n", (unsigned)upBytes);
+    uiUploadEnd("Aborted");
   }
 }
 
@@ -1721,16 +1725,16 @@ static void handleSettings() {
   prefs.putBool("wifiOff", settings.wifiOff);
   prefs.putBool("invIn", settings.invIn);
   prefs.putBool("invOut", settings.invOut);
-  if (server.hasArg("joyInvX") || server.hasArg("joyInvY")) {   // salvati: restano dopo il riavvio
+  if (server.hasArg("joyInvX") || server.hasArg("joyInvY")) {   // saved: kept after a restart
     if (server.hasArg("joyInvX")) settings.joyInvX = server.arg("joyInvX") == "1";
     if (server.hasArg("joyInvY")) settings.joyInvY = server.arg("joyInvY") == "1";
     prefs.putBool("jInvX", settings.joyInvX);
     prefs.putBool("jInvY", settings.joyInvY);
   }
-  if (server.hasArg("lcdRot")) {   // solo fino al riavvio: il valore fisso e' LCD_ROTATE_180
+  if (server.hasArg("lcdRot")) {   // only until the next restart: the fixed value is LCD_ROTATE_180
     lcd::setRotate180(server.arg("lcdRot") == "1");
     uiDirty = true;
-    Serial.printf("Display: rotazione 180 %s (dalla pagina web)\n", lcd::rotate180() ? "si" : "no");
+    Serial.printf("Display: rotate 180 %s (from the web page)\n", lcd::rotate180() ? "yes" : "no");
   }
   if (server.hasArg("lcdC")) {
     int c = server.arg("lcdC").toInt();
@@ -1738,14 +1742,14 @@ static void handleSettings() {
     prefs.putUChar("lcdC", settings.lcdContrast);
     lcd::reinit(settings.lcdContrast);
     uiDirty = true;
-    Serial.printf("Display: contrasto %u (dalla pagina web)\n", (unsigned)settings.lcdContrast);
+    Serial.printf("Display: contrast %u (from the web page)\n", (unsigned)settings.lcdContrast);
   }
   tape::setInvert(settings.invIn, settings.invOut);
-  sendResult(true, "Impostazioni salvate");
+  sendResult(true, "Settings saved");
 }
 
 // ---------------------------------------------------------------------------
-// Prova del display (dalla pagina web): inversione, contrasto e bias
+// Display test (from the web page): inversion, contrast and bias
 // ---------------------------------------------------------------------------
 static bool lcdTestPending = false;
 
@@ -1761,41 +1765,41 @@ static void lcdTest() {
   lcdTestPending = false;
   if (!lcd::ok()) return;
   char b[20];
-  Serial.println("Display: prova 1 - inversione");
-  lcdTestScreen("Inverso?", "");
-  lcd::rawCommand(0x0D);   // video inverso
+  Serial.println("Display: test 1 - inversion");
+  lcdTestScreen("Inverted?", "");
+  lcd::rawCommand(0x0D);   // inverse video
   delay(1500);
   lcd::rawCommand(0x0C);   // normale
-  lcdTestScreen("Normale", "");
+  lcdTestScreen("Normal", "");
   delay(800);
-  Serial.println("Display: prova 2 - contrasto con bias attuale");
+  Serial.println("Display: test 2 - contrast with current bias");
   for (int v = 10; v <= 120; v += 10) {
-    snprintf(b, sizeof b, "Contrasto %d", v);
+    snprintf(b, sizeof b, "Contrast %d", v);
     lcdTestScreen(b, "");
     lcd::setContrast((uint8_t)v);
-    Serial.printf("Display: contrasto %d\n", v);
+    Serial.printf("Display: contrast %d\n", v);
     delay(700);
   }
-  Serial.println("Display: prova 3 - bias con contrasto attuale");
+  Serial.println("Display: test 3 - bias with current contrast");
   for (int bias = 0; bias < 8; bias++) {
     snprintf(b, sizeof b, "Bias %d", bias);
     lcdTestScreen(b, "");
     lcd::setBias((uint8_t)bias);
     lcd::setContrast(settings.lcdContrast);
-    Serial.printf("Display: bias %d (contrasto %u)\n", bias, (unsigned)settings.lcdContrast);
+    Serial.printf("Display: bias %d (contrast %u)\n", bias, (unsigned)settings.lcdContrast);
     delay(1000);
   }
   lcd::setBias(LCD_BIAS);
   lcd::reinit(settings.lcdContrast);
-  Serial.println("Display: prova finita");
+  Serial.println("Display: test finished");
   uiDirty = true;
 }
 
 static void handleLcdTest() {
-  if (!lcd::ok()) { sendResult(false, "Display non attivo"); return; }
-  if (state != State::Idle) { sendResult(false, "Occupato"); return; }
+  if (!lcd::ok()) { sendResult(false, "Display not active"); return; }
+  if (state != State::Idle) { sendResult(false, "Busy"); return; }
   lcdTestPending = true;
-  sendResult(true, "Prova del display avviata: guarda il display (circa 20 s)");
+  sendResult(true, "Display test started: watch the display (about 20 s)");
 }
 
 static void webSetup() {
@@ -1812,41 +1816,41 @@ static void webSetup() {
   server.on("/api/lcdtest", HTTP_POST, handleLcdTest);
   server.on("/api/download", HTTP_GET, handleDownload);
   server.on("/api/upload", HTTP_POST, handleUploadDone, handleUploadData);
-  server.onNotFound([] { server.send(404, "text/plain", "non trovato"); });
+  server.onNotFound([] { server.send(404, "text/plain", "not found"); });
   server.begin();
 }
 
 // ---------------------------------------------------------------------------
 void setup() {
 #if ARDUINO_USB_CDC_ON_BOOT
-  // Seriale USB del C3: se il cavo e' collegato a un PC ma nessun programma legge (monitor
-  // chiuso), ogni scrittura aspetterebbe fino a 100 ms che il buffer si svuoti, rallentando
-  // tutto il programma (joystick, display). Con timeout 0 i messaggi non letti si perdono
-  // senza attese; il buffer piu' grande evita di perderli quando il monitor e' aperto.
+  // C3 USB serial: if the cable is connected to a PC but no program is reading (monitor
+  // closed), every write would wait up to 100 ms for the buffer to drain, slowing down the
+  // whole program (joystick, display). With timeout 0 unread messages are dropped without
+  // waiting; the larger buffer avoids losing them when the monitor is open.
   Serial.setTxBufferSize(2048);
   Serial.setTxTimeoutMs(0);
 #endif
   Serial.begin(115200);
   delay(200);
   Serial.println("\nPocketTape");
-  {   // motivo dell'ultimo riavvio: distingue accensione, reset, crash e cali di alimentazione
+  {   // reason for the last restart: tells power-on, reset, crash and brown-out apart
     const char* r;
     switch (esp_reset_reason()) {
-      case ESP_RST_POWERON:   r = "accensione"; break;
-      case ESP_RST_EXT:       r = "pin di reset"; break;
-      case ESP_RST_SW:        r = "riavvio software"; break;
+      case ESP_RST_POWERON:   r = "power-on"; break;
+      case ESP_RST_EXT:       r = "reset pin"; break;
+      case ESP_RST_SW:        r = "software restart"; break;
       case ESP_RST_PANIC:     r = "crash (panic)"; break;
-      case ESP_RST_INT_WDT:   r = "watchdog interrupt"; break;
-      case ESP_RST_TASK_WDT:  r = "watchdog task"; break;
+      case ESP_RST_INT_WDT:   r = "interrupt watchdog"; break;
+      case ESP_RST_TASK_WDT:  r = "task watchdog"; break;
       case ESP_RST_WDT:       r = "watchdog"; break;
-      case ESP_RST_DEEPSLEEP: r = "uscita da deep sleep"; break;
-      case ESP_RST_BROWNOUT:  r = "calo di alimentazione (brownout)"; break;
-      case ESP_RST_USB:       r = "reset dalla USB"; break;
-      default:                r = "altro"; break;
+      case ESP_RST_DEEPSLEEP: r = "wake from deep sleep"; break;
+      case ESP_RST_BROWNOUT:  r = "supply drop (brownout)"; break;
+      case ESP_RST_USB:       r = "reset from USB"; break;
+      default:                r = "other"; break;
     }
-    Serial.printf("Avvio: motivo del riavvio %s (%d)\n", r, (int)esp_reset_reason());
+    Serial.printf("Boot: reset reason %s (%d)\n", r, (int)esp_reset_reason());
   }
-  lcd::preinit(PIN_LCD_SCE);  // display deselezionato prima di usare la SD sullo stesso bus
+  lcd::preinit(PIN_LCD_SCE);  // display deselected before using the SD card on the same bus
 
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
   setLed(false);
@@ -1858,49 +1862,49 @@ void setup() {
   joyBegin();
 #endif
 
-  prefs.begin("sharptape", false);   // nome storico: cambiarlo azzererebbe le impostazioni salvate
+  prefs.begin("sharptape", false);   // historical name: changing it would reset the saved settings
   settings.wifiOff = prefs.getBool("wifiOff", DEFAULT_WIFI_OFF_DURING_TAPE);
   settings.invIn = prefs.getBool("invIn", DEFAULT_INVERT_IN);
   settings.invOut = prefs.getBool("invOut", DEFAULT_INVERT_OUT);
   settings.lcdContrast = prefs.getUChar("lcdC", DEFAULT_LCD_CONTRAST);
-  settings.joyInvX = prefs.getBool("jInvX", JOY_INVERT_X);   // config.h vale finche' non si cambia dal web
+  settings.joyInvX = prefs.getBool("jInvX", JOY_INVERT_X);   // config.h applies until changed from the web page
   settings.joyInvY = prefs.getBool("jInvY", JOY_INVERT_Y);
   selectedFile = prefs.isKey("sel") ? prefs.getString("sel", "") : String();
 
   tape::setOutputInverted(TAPE_OUT_INVERTED);
-  if (!tape::begin(PIN_TAPE_IN, PIN_TAPE_OUT)) Serial.println("Errore: timer non disponibile");
+  if (!tape::begin(PIN_TAPE_IN, PIN_TAPE_OUT)) Serial.println("Error: timer not available");
   tape::setInvert(settings.invIn, settings.invOut);
 
   sdSetup();
-  if (!sdOk) lastMsg = "SD non trovata: controlla la scheda e i collegamenti";
+  if (!sdOk) lastMsg = "SD card not found: check the card and the wiring";
   lcd::setRotate180(LCD_ROTATE_180);
   lcd::setBias(LCD_BIAS);
   if (lcd::begin(PIN_LCD_SCE, PIN_LCD_DC, PIN_LCD_RST, settings.lcdContrast, LCD_SPI_HZ)) {
-    Serial.printf("Display: SCE GPIO%d, D/C GPIO%d, contrasto %u, rotazione 180: %s\n", PIN_LCD_SCE,
-                  PIN_LCD_DC, (unsigned)settings.lcdContrast, lcd::rotate180() ? "si" : "no");
-    uiBusy("Avvio", "");
+    Serial.printf("Display: SCE GPIO%d, D/C GPIO%d, contrast %u, rotate 180: %s\n", PIN_LCD_SCE,
+                  PIN_LCD_DC, (unsigned)settings.lcdContrast, lcd::rotate180() ? "yes" : "no");
+    uiBusy("Starting", "");
   }
   scanFiles();
 #if SD_BOOT_LONG_TEST
-  if (sdOk) sdLongTest(1024 * 1024, "Wi-Fi spento");
+  if (sdOk) sdLongTest(1024 * 1024, "Wi-Fi off");
 #endif
 
-  Serial.println("Caricamento web: scrittura diretta su SD");
+  Serial.println("Web upload: direct write to SD");
   wifiSetup();
 #if SD_BOOT_LONG_TEST
-  if (sdOk) sdLongTest(1024 * 1024, "Wi-Fi acceso");
+  if (sdOk) sdLongTest(1024 * 1024, "Wi-Fi on");
 #endif
   webSetup();
 }
 
 void loop() {
-  // Diagnosi: durata delle parti del loop; se un giro supera 100 ms lo scrive sul monitor
+  // Diagnostics: time of the loop parts; a pass longer than 100 ms is written to the monitor
   uint32_t tL0 = millis();
   if (!wifiSuspended) {
     tape::setActivity(3);
     uint32_t w0 = millis();
     server.handleClient();
-    if (dl.active) {   // diagnosi: tempo passato a servire la pagina web durante un download
+    if (dl.active) {   // diagnostics: time spent serving the web page during a download
       uint32_t d = millis() - w0;
       dl.webMs += d;
       dl.webInStall += d;
@@ -1913,9 +1917,9 @@ void loop() {
   handleButtons();
   uint32_t tL2 = millis();
   if (pendingCmd != Cmd::None) runPendingCmd();
-  {   // errori della scheda SD accumulati (nastro, download, lista dei file): nel log
+  {   // accumulated SD card errors (tape, download, file list): to the log
     static uint32_t lastSdCheck = 0;
-    if (millis() - lastSdCheck > 500) { lastSdCheck = millis(); sdCheckError("uso normale"); }
+    if (millis() - lastSdCheck > 500) { lastSdCheck = millis(); sdCheckError("normal use"); }
   }
   if (lcdTestPending && state == State::Idle) lcdTest();
   wifiRetryService();
@@ -1929,7 +1933,7 @@ void loop() {
       if (!sdOk && millis() - lastSdTry > 5000) {
         lastSdTry = millis();
         if (sdSetup()) {
-          lastMsg = "SD pronta";
+          lastMsg = "SD ready";
           scanFiles();
         }
       }
@@ -1942,7 +1946,7 @@ void loop() {
   uiDraw();
   uint32_t tL4 = millis();
   if (tL4 - tL0 > 100) {
-    Serial.printf("Loop lento: %u ms (web %u, joystick %u, altro %u, display %u)\n",
+    Serial.printf("Slow loop: %u ms (web %u, joystick %u, other %u, display %u)\n",
                   (unsigned)(tL4 - tL0), (unsigned)(tL1 - tL0), (unsigned)(tL2 - tL1),
                   (unsigned)(tL3 - tL2), (unsigned)(tL4 - tL3));
   }

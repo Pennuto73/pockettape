@@ -1,13 +1,13 @@
 // ============================================================================
-//  PocketTape - registratore a cassette digitale per pocket computer (Sharp, TI-74)
-//  (PC-1261, PC-E500 e altri modelli con connettore a 11 pin)
+//  PocketTape - digital cassette recorder for pocket computers (Sharp, TI-74)
+//  (PC-1261, PC-E500 and other models with the 11-pin connector; TI-74 DOCK-BUS)
 //
-//  Scheda:  ESP32-C3 (Super Mini / C3 Mini)
-//  Core:    Arduino-ESP32 2.0.x o 3.x
+//  Board:  ESP32-C3 (Super Mini / C3 Mini)
+//  Core:   Arduino-ESP32 3.x; library: SdFat (Bill Greiman)
 //
-//  - REC:  campiona il segnale MT OUT del pocket e lo salva come WAV su SD
-//  - PLAY: riproduce un WAV della SD sul pin XIN del pocket
-//  - pagina web per caricare/scaricare/cancellare i file e comandare il nastro
+//  - REC:  samples the pocket's tape output and saves it as a WAV on the SD card
+//  - PLAY: plays a WAV from the SD card into the pocket's tape input
+//  - web page to upload/download/delete files and control the tape
 // ============================================================================
-// Tutto il codice e' in app.cpp (setup/loop), tape.cpp, wav.h, webpage.h.
-// Configurazione dei pin e del Wi-Fi: config.h
+// All the code is in app.cpp (setup/loop), tape.cpp, wav.h, webpage.h, lcd.cpp.
+// Pin and Wi-Fi configuration: config.h

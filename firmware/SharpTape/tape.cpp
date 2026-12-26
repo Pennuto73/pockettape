@@ -6,19 +6,19 @@
 namespace tape {
 
 static constexpr uint32_t TIMER_HZ = 40000000;  // 80 MHz APB / 2
-static constexpr uint32_t RING_SIZE = 65536;    // ~1,5 s a 44,1 kHz
+static constexpr uint32_t RING_SIZE = 65536;    // ~1.5 s at 44.1 kHz
 static constexpr uint32_t RING_MASK = RING_SIZE - 1;
 
 static uint8_t s_ring[RING_SIZE];
-static volatile uint32_t s_head = 0;  // scritto da chi produce
-static volatile uint32_t s_tail = 0;  // scritto da chi consuma
+static volatile uint32_t s_head = 0;  // written by the producer
+static volatile uint32_t s_tail = 0;  // written by the consumer
 
 static hw_timer_t* s_timer = nullptr;
-static uint32_t s_timerHz = TIMER_HZ;   // corretto dalla calibrazione in begin()
+static uint32_t s_timerHz = TIMER_HZ;   // corrected by the calibration in begin()
 static uint8_t s_inPin = 0, s_outPin = 0;
 static uint32_t s_inMask = 0, s_outMask = 0;
 static volatile uint8_t s_invIn = 0, s_invOut = 0;
-static volatile uint8_t s_hwInvOut = 0;   // 1 = uscita attraverso un NPN (inverte il segnale)
+static volatile uint8_t s_hwInvOut = 0;   // 1 = output through an NPN (inverts the signal)
 
 static volatile Mode s_mode = IDLE;
 static volatile bool s_primed, s_started, s_eof, s_done;
@@ -29,13 +29,13 @@ static volatile int64_t s_prevUs, s_firstUs;
 static volatile uint8_t s_act = 0;
 static volatile uint32_t s_gaps, s_gapLost, s_gapMaxUs, s_gapByAct[6];
 
-// Livello logico v sulla linea del pocket (compensa l'eventuale NPN e l'opzione "inverti")
+// Logic level v on the pocket's line (compensates for the NPN, if any, and the "invert" option)
 static inline void IRAM_ATTR writeOut(uint8_t v) {
   if (v ^ s_invOut ^ s_hwInvOut) REG_WRITE(GPIO_OUT_W1TS_REG, s_outMask);
   else REG_WRITE(GPIO_OUT_W1TC_REG, s_outMask);
 }
 
-// Riposo: GPIO basso (con l'NPN: transistor spento, linea del pocket alta)
+// Idle: GPIO low (with the NPN: transistor off, pocket line high)
 static inline void IRAM_ATTR writeIdle() { REG_WRITE(GPIO_OUT_W1TC_REG, s_outMask); }
 
 static inline uint8_t IRAM_ATTR readIn() {
@@ -43,7 +43,7 @@ static inline uint8_t IRAM_ATTR readIn() {
 }
 
 static void ARDUINO_ISR_ATTR onTimer() {
-  // --- misura della regolarita' dell'interrupt (diagnostica) ---
+  // --- measurement of the interrupt regularity (diagnostics) ---
   int64_t now = esp_timer_get_time();
   if (s_isrCount == 0) {
     s_firstUs = now;
@@ -68,7 +68,7 @@ static void ARDUINO_ISR_ATTR onTimer() {
     uint8_t v = readIn();
     if (!s_started) {
       if (!s_primed) { s_last = v; s_primed = true; return; }
-      if (v == s_last) return;             // attesa del primo fronte
+      if (v == s_last) return;             // waiting for the first edge
       s_started = true;
       s_preLevel = s_last;
     }
@@ -162,11 +162,11 @@ static void stopTimer() {
 #endif
 }
 
-// Misura la frequenza reale del timer (il clock sorgente puo' variare tra
-// versioni del core) e corregge s_timerHz se si discosta di oltre l'1%.
+// Measures the actual timer rate (the source clock can change between core
+// versions) and corrects s_timerHz if it is off by more than 1%.
 static void calibrate() {
   const uint32_t rate = 10000;
-  resetCounters(rate);   // modo IDLE: l'interrupt misura soltanto
+  resetCounters(rate);   // IDLE mode: the interrupt only measures
   startTimer(rate);
   delay(200);
   stopTimer();
@@ -175,7 +175,7 @@ static void calibrate() {
     float k = eff / rate;
     if (k < 0.99f || k > 1.01f) s_timerHz = (uint32_t)(TIMER_HZ * k);
   }
-  Serial.printf("Timer: %.0f Hz misurati su %u nominali, clock timer %u Hz\n", eff, (unsigned)rate,
+  Serial.printf("Timer: %.0f Hz measured for %u nominal, timer clock %u Hz\n", eff, (unsigned)rate,
                 (unsigned)s_timerHz);
 }
 
@@ -190,7 +190,7 @@ bool startRecord(uint32_t rate) {
 
 bool startPlay(uint32_t rate) {
   if (!s_timer || s_mode != IDLE) return false;
-  resetCounters(rate);   // non azzera il buffer: e' gia' stato riempito
+  resetCounters(rate);   // does not clear the buffer: it has already been filled
   s_mode = PLAY;
   startTimer(rate);
   return true;

@@ -1,5 +1,5 @@
-// Test sul PC della parte WAV del firmware:  g++ -std=c++11 -I../firmware/SharpTape test_wav.cpp && ./a.out
-// Simula il percorso completo:  WAV "esterno" -> slicer (PLAY) -> livelli -> WAV registrato (REC)
+// PC test of the firmware's WAV code:  g++ -std=c++11 -I../firmware/SharpTape test_wav.cpp && ./a.out
+// Simulates the whole path:  "external" WAV -> slicer (PLAY) -> levels -> recorded WAV (REC)
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -19,14 +19,14 @@ struct MemFile {
   }
 };
 
-// Onda tipo FSK Sharp: bit 1 = 8 cicli a 4 kHz, bit 0 = 4 cicli a 2 kHz (2 ms per bit)
+// Sharp-style FSK wave: bit 1 = 8 cycles at 4 kHz, bit 0 = 4 cycles at 2 kHz (2 ms per bit)
 static std::vector<int> fskHalfPeriodsUs(const std::vector<int>& bits) {
   std::vector<int> hp;
   for (int b : bits) for (int i = 0; i < (b ? 16 : 8); i++) hp.push_back(b ? 125 : 250);
   return hp;
 }
 
-// WAV 16 bit stereo, sinusoidale-ish (per verificare lo slicer), con chunk extra "LIST"
+// 16-bit stereo WAV, roughly sinusoidal (to check the slicer), with an extra "LIST" chunk
 static MemFile makeWav16(const std::vector<int>& halfUs, uint32_t rate) {
   std::vector<int16_t> s;
   double t = 0;
@@ -45,14 +45,14 @@ static MemFile makeWav16(const std::vector<int>& halfUs, uint32_t rate) {
   auto u16 = [&](uint16_t v) { uint8_t b[2]; wavWr16(b, v); put(b, 2); };
   uint32_t dataBytes = s.size() * 4;
   put("RIFF", 4); u32(4 + 26 + 24 + 8 + dataBytes); put("WAVE", 4);
-  put("LIST", 4); u32(5); put("abcde", 5); f.d.push_back(0);   // chunk dispari + padding
+  put("LIST", 4); u32(5); put("abcde", 5); f.d.push_back(0);   // odd-sized chunk + padding
   put("fmt ", 4); u32(16); u16(1); u16(2); u32(rate); u32(rate * 4); u16(4); u16(16);
   put("data", 4); u32(dataBytes);
-  for (int16_t v : s) { u16((uint16_t)v); u16((uint16_t)(-v)); }  // R invertito: deve essere ignorato
+  for (int16_t v : s) { u16((uint16_t)v); u16((uint16_t)(-v)); }  // R inverted: must be ignored
   return f;
 }
 
-// Misura le durate tra i fronti di una sequenza di livelli
+// Measures the times between the edges of a level sequence
 static std::vector<double> edgesUs(const std::vector<uint8_t>& lv, uint32_t rate) {
   std::vector<double> out;
   size_t last = 0;
@@ -78,7 +78,7 @@ int main() {
     assert(wavParse(f, w));
     assert(w.channels == 2 && w.bits == 16 && w.sampleRate == rate && w.blockAlign == 4);
 
-    // PLAY: WAV -> livelli
+    // PLAY: WAV -> levels
     f.seek(w.dataOffset);
     std::vector<uint8_t> raw(w.dataSize);
     assert(f.read(raw.data(), raw.size()) == raw.size());
@@ -87,14 +87,14 @@ int main() {
     for (size_t i = 0; i < raw.size(); i += w.blockAlign) lv.push_back(sl.feed(wavSample(&raw[i], w.bits)));
 
     std::vector<double> e = edgesUs(lv, rate);
-    double tol = 1e6 / rate + 1;  // +-1 campione
+    double tol = 1e6 / rate + 1;  // +-1 sample
     size_t bad = 0;
     for (size_t i = 0; i + 2 < e.size(); i++)
       if (std::fabs(e[i] - hp[i]) > tol) bad++;
-    printf("rate %u: %zu semiperiodi, %zu fuori tolleranza (+-%.1f us)\n", rate, e.size(), bad, tol);
+    printf("rate %u: %zu half periods, %zu out of tolerance (+-%.1f us)\n", rate, e.size(), bad, tol);
     assert(e.size() + 3 >= hp.size() && bad == 0);
 
-    // REC: livelli -> WAV 8 bit mono -> rilettura
+    // REC: levels -> 8-bit mono WAV -> read back
     MemFile r;
     r.d.resize(44);
     for (uint8_t v : lv) r.d.push_back(v ? 0xC0 : 0x40);
@@ -108,7 +108,7 @@ int main() {
     for (uint32_t i = 0; i < n; i++) assert(sl2.feed(wavSample(&r.d[44 + i], 8)) == lv[i]);
   }
 
-  // File non validi
+  // Invalid files
   MemFile bad;
   bad.d = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'A', 'V', 'I', ' '};
   WavInfo w;
@@ -116,6 +116,6 @@ int main() {
   MemFile empty;
   assert(!wavParse(empty, w));
 
-  printf("OK: tutti i test superati\n");
+  printf("OK: all tests passed\n");
   return 0;
 }

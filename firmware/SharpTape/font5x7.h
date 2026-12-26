@@ -1,4 +1,4 @@
-// Font 5x7 per caratteri ASCII 32..126. Ogni byte e' una colonna, bit 0 in alto.
+// 5x7 font for ASCII characters 32..126. Each byte is a column, bit 0 at the top.
 #pragma once
 #include <stdint.h>
 

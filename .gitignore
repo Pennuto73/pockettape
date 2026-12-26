@@ -5,3 +5,4 @@ test/test_wav
 firmware/SharpTape/wifi_rete.h
 __pycache__/
 *.pyc
+firmware/SharpTape/wifi_network.h

@@ -41,7 +41,7 @@ That is why it works with any model and format (PC-1261, PC-E500, TI-74, ...) wi
 ```
 firmware/SharpTape/        Arduino sketch for the ESP32-C3
   config.h                 pins, Wi-Fi, parameters  <-- customize
-  wifi_rete.example.h      template for your home network (copy to wifi_rete.h)
+  wifi_network.example.h   template for your home network (copy to wifi_network.h)
   app.cpp                  main logic, web server, SD card
   tape.cpp/.h              timer and ring buffer for sampling and playback
   wav.h                    WAV reading/writing (also tested on a PC)
@@ -61,8 +61,6 @@ test/test_wav.cpp          test of the WAV code (on a PC)
 docs/ESP32C3_LESSONS.md    what we learned about SD, Wi-Fi and display on this board,
                            and how it was applied here (chapter 10)
 ```
-
-The firmware source code (comments, serial log, web page and display texts) is in Italian.
 
 ## Schematics
 
@@ -87,14 +85,15 @@ were checked against the pins in `config.h`.
 2. Board: **Nologo ESP32C3 Super Mini** (or *ESP32C3 Dev Module*), with
    *USB CDC On Boot: Enabled*: GPIO20 and GPIO21 drive the display, and the serial log goes to the
    native USB port.
-3. Copy `wifi_rete.example.h` to `wifi_rete.h` and enter your network (see *Usage*). `wifi_rete.h`
-   is not part of the repository (it is in `.gitignore`), so your password stays on your PC.
+3. Copy `wifi_network.example.h` to `wifi_network.h` and enter your network (see *Usage*).
+   `wifi_network.h` is not part of the repository (it is in `.gitignore`), so your password stays on
+   your PC. A file with the older name `wifi_rete.h` is still accepted.
 4. Open `firmware/SharpTape/SharpTape.ino`, check `config.h` and upload.
 
 Notes:
 - `partitions.csv` in the sketch folder is used automatically: do not move or rename it.
 - **SD card CRC** is chosen in `build_opt.h`: `-DUSE_SD_CRC=0` off, `-DUSE_SD_CRC=2` on (the boot log
-  then says "CRC attivo"). Some cards refuse it (error 0x13, CMD59: the old 2 GB SD card in use is
+  then says "CRC on"). Some cards refuse it (error 0x13, CMD59: the old 2 GB SD card in use is
   one of them). The file has no comments: it only contains the option.
 - **After changing `build_opt.h`, force a full rebuild** (for example change *Core Debug Level* in
   the *Tools* menu, compile, and change it back): the IDE does not rebuild the SdFat library on its
@@ -110,7 +109,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/SharpTape
 
 1. Format the microSD card as **FAT16 or FAT32** (exFAT is not supported) and insert it.
 2. Power up from USB.
-   - With `WIFI_STA_SSID` set in `wifi_rete.h`, the ESP32 joins your home network. The address
+   - With `WIFI_STA_SSID` set in `wifi_network.h`, the ESP32 joins your home network. The address
      assigned by the router appears on the display and on the serial monitor (115200 baud); you can
      also open http://pockettape.local. For a fixed address set `WIFI_STATIC_IP` (e.g.
      `"192.168.2.50"`) and check `WIFI_GATEWAY` / `WIFI_DNS` (usually the router address).
@@ -156,7 +155,7 @@ access point; `--` = Wi-Fi off).
 The uploaded file is written straight to the SD card, with Wi-Fi on, through the **SdFat** library.
 The size limit is the free space on the card. Measured: 7.5 MB in 45 s (165 KB/s), no errors.
 
-SD card errors appear in the log as "SD: errore 0x.." and their count is also in the web page
+SD card errors appear in the log as "SD: error 0x.." and their count is also in the web page
 status (`sdErr`). With the CRC on, transmission errors on the SPI bus are detected too.
 
 ### Downloading files from the web page
@@ -183,8 +182,7 @@ the signal and the minimum free memory.
 ### Wi-Fi during tape operations
 
 The ESP32-C3 Wi-Fi runs on the same processor that times the signal and can add small delays.
-The **"Spegni il Wi-Fi durante PLAY/REC"** setting (switch off Wi-Fi during PLAY/REC, on the web
-page) removes them, but at the end of the operation the ESP32 has to reconnect to the network.
+The **"Turn Wi-Fi off during PLAY/REC"** setting on the web page removes them, but at the end of the operation the ESP32 has to reconnect to the network.
 
 It is **off** by default (`DEFAULT_WIFI_OFF_DURING_TAPE false`): Wi-Fi stays on and the network does
 not drop. At the end of every operation the status message reports the **maximum jitter** and the
@@ -203,8 +201,8 @@ lost samples: if a recording or playback fails and the jitter is high (tens of �
    You should see two sharp peaks in the histogram (e.g. about 125 µs and 250 µs for the PC-1261).
    For a full check, PocketTools `wav2bin` must convert the file back into the original program.
 4. **Playback**: `NEW` on the pocket, then `CLOAD` of the file you just recorded.
-5. If the pocket does not recognize the signal on playback, try the **"Inverti il segnale in
-   riproduzione"** option (invert the playback signal). WAVs recorded elsewhere are best analyzed
+5. If the pocket does not recognize the signal on playback, try the **"Invert the signal when
+   playing"** option on the web page. WAVs recorded elsewhere are best analyzed
    with the script first.
 
 ## Limits

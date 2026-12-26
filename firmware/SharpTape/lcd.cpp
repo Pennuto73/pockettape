@@ -10,10 +10,10 @@ static uint32_t s_hz = 4000000;
 static bool s_ok = false;
 static bool s_rot180 = false;
 static uint8_t s_bias = 4;
-static uint8_t s_fb[W * ROWS];  // una riga di testo = 8 pixel = 1 byte per colonna
+static uint8_t s_fb[W * ROWS];  // one text row = 8 pixels = 1 byte per column
 
-// Bus condiviso con la SD: SCE (e D/C) cambiano solo dentro la transazione SPI, cosi' il
-// mutex di beginTransaction() protegge tutto il tratto in cui il display e' selezionato.
+// Bus shared with the SD card: SCE (and D/C) change only inside the SPI transaction, so the
+// beginTransaction() mutex protects the whole stretch in which the display is selected.
 static void command(uint8_t c) {
   SPI.beginTransaction(SPISettings(s_hz, MSBFIRST, SPI_MODE0));
   digitalWrite(s_dc, LOW);
@@ -23,9 +23,9 @@ static void command(uint8_t c) {
   SPI.endTransaction();
 }
 
-// SCE alto prima di usare la SD sullo stesso bus. Il livello si imposta PRIMA di rendere il
-// pin un'uscita, cosi' non c'e' nemmeno un breve impulso basso (il display leggerebbe il
-// traffico della SD come comandi).
+// SCE high before using the SD card on the same bus. The level is set BEFORE making the pin
+// an output, so there is not even a short low pulse (the display would read the SD traffic
+// as commands).
 void preinit(int sce) {
   if (sce < 0) return;
   gpio_set_level((gpio_num_t)sce, 1);
@@ -42,10 +42,10 @@ bool begin(int sce, int dc, int rst, uint8_t contrast, uint32_t spiHz) {
   pinMode(s_sce, OUTPUT);
   digitalWrite(s_sce, HIGH);
   pinMode(s_dc, OUTPUT);
-  if (rst >= 0) {  // altrimenti il reset lo fa il circuito RC all'accensione
-    // Open-drain con pull-up: il pin viene solo portato basso per il reset e poi
-    // rilasciato. Cosi' puo' condividere il GPIO con un tasto verso GND (es. BOOT
-    // sul GPIO9) senza cortocircuiti.
+  if (rst >= 0) {  // otherwise the RC circuit does the reset at power-on
+    // Open drain with pull-up: the pin is only pulled low for the reset and then released.
+    // This way it can share the GPIO with a button to GND (e.g. BOOT on GPIO9) without
+    // short circuits.
     pinMode(rst, OUTPUT_OPEN_DRAIN);
     gpio_pullup_en((gpio_num_t)rst);
     digitalWrite(rst, LOW);
@@ -65,12 +65,12 @@ bool ok() { return s_ok; }
 void setContrast(uint8_t c) {
   if (!s_ok) return;
   if (c > 127) c = 127;
-  command(0x21);       // set di istruzioni esteso
-  command(0x80 | c);   // tensione LCD (contrasto)
-  command(0x04);       // coefficiente di temperatura
+  command(0x21);       // extended instruction set
+  command(0x80 | c);   // LCD voltage (contrast)
+  command(0x04);       // temperature coefficient
   command(0x10 | (s_bias & 7));  // bias (4 = 1:48)
-  command(0x20);       // set di istruzioni base, indirizzamento orizzontale
-  command(0x0C);       // visualizzazione normale
+  command(0x20);       // basic instruction set, horizontal addressing
+  command(0x0C);       // normal display
 }
 
 void setBias(uint8_t b) { s_bias = b & 7; }
@@ -88,7 +88,7 @@ void reinit(uint8_t c) {
     delay(2);
   }
   setContrast(c);
-  flush();  // il reset cancella la memoria del display: ridisegna subito
+  flush();  // the reset clears the display memory: redraw at once
 }
 
 void setRotate180(bool on) { s_rot180 = on; }
@@ -134,8 +134,8 @@ void bar(int row, float fraction) {
   uint8_t* p = s_fb + row * W;
   int fill = (int)(fraction * (W - 2) + 0.5f);
   for (int x = 0; x < W; x++) {
-    if (x == 0 || x == W - 1) p[x] = 0x7E;           // bordi
-    else p[x] = (x - 1 < fill) ? 0x7E : 0x42;        // pieno / vuoto
+    if (x == 0 || x == W - 1) p[x] = 0x7E;           // edges
+    else p[x] = (x - 1 < fill) ? 0x7E : 0x42;        // filled / empty
   }
 }
 
@@ -151,13 +151,13 @@ void invertPixel(int x, int y) {
 
 void flush() {
   if (!s_ok) return;
-  command(0x80);  // colonna 0
-  command(0x40);  // riga 0
+  command(0x80);  // column 0
+  command(0x40);  // row 0
   SPI.beginTransaction(SPISettings(s_hz, MSBFIRST, SPI_MODE0));
   digitalWrite(s_dc, HIGH);
   digitalWrite(s_sce, LOW);
   if (s_rot180) {
-    // Rotazione di 180 gradi: ordine dei byte invertito e bit di ogni byte invertiti
+    // 180-degree rotation: byte order reversed and the bits of each byte reversed
     static uint8_t rot[sizeof s_fb];
     for (size_t i = 0; i < sizeof s_fb; i++) rot[i] = reverseBits(s_fb[sizeof s_fb - 1 - i]);
     SPI.writeBytes(rot, sizeof rot);

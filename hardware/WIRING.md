@@ -180,8 +180,8 @@ with a component tester is a good idea.
   2.2 kΩ pull-up inside the TI). The 270 kΩ resistor keeps the transistor off while the ESP32 boots.
 - At rest GPIO10 is low: transistor off, pocket line **high**.
 - The transistor inverts the signal (`TAPE_OUT_INVERTED 1` compensates). With the Sharp and TI
-  formats the pulse length matters, not the polarity; if needed there is **"Inverti il segnale in
-  riproduzione"** (invert the playback signal) on the web page.
+  formats the pulse length matters, not the polarity; if needed there is **"Invert the signal when
+  playing"** on the web page.
 
 **Calculated values**
 

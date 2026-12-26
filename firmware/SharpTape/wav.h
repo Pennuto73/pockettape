@@ -1,5 +1,5 @@
-// Lettura/scrittura minima di file WAV PCM. Nessuna dipendenza da Arduino,
-// cosi' puo' essere testato anche sul PC (vedi test/test_wav.cpp).
+// Minimal PCM WAV file reading/writing. No Arduino dependency, so it can be
+// tested on a PC too (see test/test_wav.cpp).
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -9,9 +9,9 @@ struct WavInfo {
   uint32_t sampleRate = 0;
   uint16_t channels = 0;
   uint16_t bits = 0;
-  uint16_t blockAlign = 0;   // byte per frame
+  uint16_t blockAlign = 0;   // bytes per frame
   uint32_t dataOffset = 0;
-  uint32_t dataSize = 0;     // byte
+  uint32_t dataSize = 0;     // bytes
 };
 
 static inline uint16_t wavRd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -23,26 +23,26 @@ static inline void wavWr32(uint8_t* p, uint32_t v) {
   p[0] = v & 0xFF; p[1] = (v >> 8) & 0xFF; p[2] = (v >> 16) & 0xFF; p[3] = v >> 24;
 }
 
-// Header di 44 byte per WAV PCM 8 bit mono.
-// dataBytes = lunghezza dei dati; se dispari va aggiunto un byte di padding
-// dopo i dati (incluso nel RIFF size, come da specifica).
+// 44-byte header for an 8-bit mono PCM WAV.
+// dataBytes = length of the data; if odd, a padding byte must be added after
+// the data (included in the RIFF size, as the specification requires).
 static inline void wavMakeHeader(uint8_t h[44], uint32_t rate, uint32_t dataBytes) {
   uint32_t pad = dataBytes & 1;
   memcpy(h, "RIFF", 4);
   wavWr32(h + 4, 36 + dataBytes + pad);
   memcpy(h + 8, "WAVEfmt ", 8);
-  wavWr32(h + 16, 16);       // dimensione chunk fmt
+  wavWr32(h + 16, 16);       // fmt chunk size
   wavWr16(h + 20, 1);        // PCM
   wavWr16(h + 22, 1);        // mono
   wavWr32(h + 24, rate);
-  wavWr32(h + 28, rate);     // byte/s
+  wavWr32(h + 28, rate);     // bytes/s
   wavWr16(h + 32, 1);        // block align
-  wavWr16(h + 34, 8);        // bit
+  wavWr16(h + 34, 8);        // bits
   memcpy(h + 36, "data", 4);
   wavWr32(h + 40, dataBytes);
 }
 
-// F deve offrire: size_t read(uint8_t*, size_t); bool seek(uint32_t); size_t size();
+// F must provide: size_t read(uint8_t*, size_t); bool seek(uint32_t); size_t size();
 template <class F>
 bool wavParse(F& f, WavInfo& w) {
   uint8_t b[16];
@@ -62,13 +62,13 @@ bool wavParse(F& f, WavInfo& w) {
       w.sampleRate = wavRd32(b + 4);
       w.blockAlign = wavRd16(b + 12);
       w.bits = wavRd16(b + 14);
-      if (fmt != 1 && fmt != 0xFFFE) return false;  // solo PCM intero
+      if (fmt != 1 && fmt != 0xFFFE) return false;  // integer PCM only
       haveFmt = true;
     } else if (memcmp(b, "data", 4) == 0) {
       if (!haveFmt) return false;
       w.dataOffset = pos;
       uint32_t avail = (uint32_t)(fsize - pos);
-      // len 0 / 0xFFFFFFFF = file scritto in streaming: usa fino a fine file
+      // len 0 / 0xFFFFFFFF = file written as a stream: use up to the end of the file
       w.dataSize = (len == 0 || len > avail) ? avail : len;
       if (w.channels < 1 || w.channels > 8) return false;
       if (w.bits != 8 && w.bits != 16 && w.bits != 24 && w.bits != 32) return false;
@@ -83,7 +83,7 @@ bool wavParse(F& f, WavInfo& w) {
   return false;
 }
 
-// Campione del primo canale, portato su scala 16 bit con segno.
+// Sample of the first channel, scaled to signed 16 bits.
 static inline int16_t wavSample(const uint8_t* frame, uint16_t bits) {
   switch (bits) {
     case 8:  return (int16_t)(((int)frame[0] - 128) * 256);
@@ -93,7 +93,7 @@ static inline int16_t wavSample(const uint8_t* frame, uint16_t bits) {
   }
 }
 
-// Converte l'audio in livello logico 0/1 con isteresi attorno allo zero.
+// Converts the audio to a 0/1 logic level with hysteresis around zero.
 struct WavSlicer {
   int16_t hyst;
   uint8_t level = 0;
