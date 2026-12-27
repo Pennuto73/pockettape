@@ -1,7 +1,7 @@
-# Partizioni per ESP32-C3 con flash da 4 MB.
-# Un solo programma (niente aggiornamenti OTA) e 2,4 MB di memoria interna
-# per i file caricati via web, prima della copia sulla SD.
-# Arduino IDE usa automaticamente questo file perche' sta nella cartella dello sketch.
+# Partitions for an ESP32-C3 with 4 MB flash.
+# A single program (no OTA updates). The 2.4 MB data partition held uploads before they were
+# copied to the SD card; uploads now go straight to the SD card, so it is no longer used.
+# The Arduino IDE uses this file automatically because it is in the sketch folder.
 # Name,    Type, SubType,  Offset,   Size
 nvs,       data, nvs,      0x9000,   0x5000,
 factory,   app,  factory,  0x10000,  0x170000,
