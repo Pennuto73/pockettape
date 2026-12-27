@@ -22,6 +22,23 @@ emulators and with **PocketTools** (`bin2wav` / `wav2bin`) to convert to and fro
 Tested on real hardware (PCB) with the PC-1261, the PC-E500 and the TI-74: recording, playback,
 upload and download.
 
+## Photos
+
+![PocketTape: the board and the cable with the pocket-side connector](docs/images/pockettape-overview.jpg)
+
+*The board and the cable with the pocket-side connector.*
+
+![The board: ESP32-C3 Super Mini, tape interface on the prototyping area, display, joystick and SD card](docs/images/pockettape-board.jpg)
+
+*Top left the ESP32-C3 Super Mini, next to it the tape interface built on the prototyping area
+(resistors, diode, NPN transistor) with the cable; below, the Nokia 5110 display with the SD card
+reader underneath, and the joystick.*
+
+![Side view: the connector box and the board](docs/images/pockettape-side.jpg)
+
+*Side view: the connector box on the left; on the right the board, with the display mounted above
+the SD card reader.*
+
 ## How it works
 
 ```
@@ -60,6 +77,7 @@ tools/gen_*.py             regenerate the schematics (EasyEDA, KiCad, tape board
 test/test_wav.cpp          test of the WAV code (on a PC)
 docs/ESP32C3_LESSONS.md    what we learned about SD, Wi-Fi and display on this board,
                            and how it was applied here (chapter 10)
+docs/images/               photos
 ```
 
 ## Schematics
