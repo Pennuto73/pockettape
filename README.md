@@ -1,5 +1,7 @@
 # PocketTape
 
+![PocketTape connected to a Sharp PC-E500](docs/images/pockettape-pc-e500.jpg)
+
 A **digital cassette recorder** for pocket computers, based on the **ESP32-C3 Super Mini**:
 - **Sharp** pockets with the 11-pin connector (PC-1260/1261, PC-E500 and family);
 - **TI-74 BASICALC**, through its DOCK-BUS connector.
@@ -24,20 +26,31 @@ upload and download.
 
 ## Photos
 
-![PocketTape: the board and the cable with the pocket-side connector](docs/images/pockettape-overview.jpg)
+The three pockets it has been tested with:
 
-*The board and the cable with the pocket-side connector.*
+| Sharp PC-1260 | TI-74 |
+|---|---|
+| ![PocketTape connected to a Sharp PC-1260](docs/images/pockettape-pc-1260.jpg) | ![PocketTape connected to a TI-74](docs/images/pockettape-ti-74.jpg) |
+| 11-pin connector cable | DOCK-BUS cable (this TI-74 is a German-branded edition) |
 
-![The board: ESP32-C3 Super Mini, tape interface on the prototyping area, display, joystick and SD card](docs/images/pockettape-board.jpg)
+The board, with the home screen: IP address, number of WAV files, free space, Wi-Fi signal and the
+`<REC` / `PLAY>` hints for the joystick:
+
+![The board: ESP32-C3 Super Mini, tape interface on the prototyping area, display, joystick and SD card](docs/images/pockettape-board-on.jpg)
 
 *Top left the ESP32-C3 Super Mini, next to it the tape interface built on the prototyping area
 (resistors, diode, NPN transistor) with the cable; below, the Nokia 5110 display with the SD card
 reader underneath, and the joystick.*
 
-![Side view: the connector box and the board](docs/images/pockettape-side.jpg)
+The two connector boxes, one per cable:
 
-*Side view: the connector box on the left; on the right the board, with the display mounted above
-the SD card reader.*
+| Sharp (11-pin), here on the PC-E500 | TI-74 (DOCK-BUS) |
+|---|---|
+| ![The Sharp connector box on the PC-E500](docs/images/connector-sharp.jpg) | ![The TI-74 connector box](docs/images/connector-ti-74.jpg) |
+
+![Side view: a connector box and the board](docs/images/pockettape-side.jpg)
+
+*Side view: on the right the board, with the display mounted above the SD card reader.*
 
 ## How it works
 
