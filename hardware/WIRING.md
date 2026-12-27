@@ -51,7 +51,7 @@ tape interface and cables included, is in [`easyeda/`](easyeda/) (EasyEDA) and [
 | 10 | tape board **OUT** (playback) |
 | 20, 21 | display SCE, D/C |
 
-All pins can be changed in `firmware/SharpTape/config.h`.
+All pins can be changed in `firmware/PocketTape/config.h`.
 
 Pin positions on the Super Mini, **component side facing you, USB at the top**, with the function of
 each pin:

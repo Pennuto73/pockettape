@@ -17,7 +17,7 @@ Connections are made with net labels attached to a short wire on each pin (same 
 J5 (Sharp) and J6 (TI-74) are the two cables: they plug **one at a time** into connector J4.
 
 The 20 nets are checked against the netlist of the KiCad schematic, which in turn matches the pins
-in `firmware/SharpTape/config.h` (PCB wiring: joystick VRx on GPIO1, VRy on GPIO0).
+in `firmware/PocketTape/config.h` (PCB wiring: joystick VRx on GPIO1, VRy on GPIO0).
 
 Regenerating it:
 

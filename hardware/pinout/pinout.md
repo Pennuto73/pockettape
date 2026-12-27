@@ -1,6 +1,6 @@
 # PocketTape - pinout (ESP32-C3 Super Mini, Nokia 5110 display, KY-023 joystick, microSD reader)
 
-Source: firmware/SharpTape/config.h (PCB wiring). ESP32-C3 GPIO numbers.
+Source: firmware/PocketTape/config.h (PCB wiring). ESP32-C3 GPIO numbers.
 Printable version: pinout.pdf / pinout.png (generated from pinout.html).
 
 ## ESP32-C3 Super Mini - physical pin positions

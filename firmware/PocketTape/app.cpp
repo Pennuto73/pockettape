@@ -1,4 +1,4 @@
-// PocketTape main logic (see SharpTape.ino)
+// PocketTape main logic (see PocketTape.ino)
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>

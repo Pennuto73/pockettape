@@ -1,4 +1,4 @@
-// PC test of the firmware's WAV code:  g++ -std=c++11 -I../firmware/SharpTape test_wav.cpp && ./a.out
+// PC test of the firmware's WAV code:  g++ -std=c++11 -I../firmware/PocketTape test_wav.cpp && ./a.out
 // Simulates the whole path:  "external" WAV -> slicer (PLAY) -> levels -> recorded WAV (REC)
 #include <cassert>
 #include <cmath>

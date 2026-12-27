@@ -69,7 +69,7 @@ That is why it works with any model and format (PC-1261, PC-E500, TI-74, ...) wi
 ## Repository layout
 
 ```
-firmware/SharpTape/        Arduino sketch for the ESP32-C3
+firmware/PocketTape/        Arduino sketch for the ESP32-C3
   config.h                 pins, Wi-Fi, parameters  <-- customize
   wifi_network.example.h   template for your home network (copy to wifi_network.h)
   app.cpp                  main logic, web server, SD card
@@ -119,7 +119,7 @@ were checked against the pins in `config.h`.
 3. Copy `wifi_network.example.h` to `wifi_network.h` and enter your network (see *Usage*).
    `wifi_network.h` is not part of the repository (it is in `.gitignore`), so your password stays on
    your PC. A file with the older name `wifi_rete.h` is still accepted.
-4. Open `firmware/SharpTape/SharpTape.ino`, check `config.h` and upload.
+4. Open `firmware/PocketTape/PocketTape.ino`, check `config.h` and upload.
 
 Notes:
 - `partitions.csv` in the sketch folder is used automatically: do not move or rename it.
@@ -133,7 +133,7 @@ Notes:
 With arduino-cli:
 
 ```bash
-arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/SharpTape
+arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/PocketTape
 ```
 
 ## Usage
@@ -247,7 +247,7 @@ lost samples: if a recording or playback fails and the jitter is high (tens of Â
 ## Tests on a PC
 
 ```bash
-cd test && g++ -std=c++11 -I../firmware/SharpTape test_wav.cpp -o test_wav && ./test_wav
+cd test && g++ -std=c++11 -I../firmware/PocketTape test_wav.cpp -o test_wav && ./test_wav
 ```
 
 ## License

@@ -2,7 +2,7 @@ build/
 *.bin
 *.elf
 test/test_wav
-firmware/SharpTape/wifi_rete.h
+firmware/PocketTape/wifi_rete.h
 __pycache__/
 *.pyc
-firmware/SharpTape/wifi_network.h
+firmware/PocketTape/wifi_network.h
